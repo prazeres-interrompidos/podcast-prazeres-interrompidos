@@ -6,13 +6,31 @@ from datetime import datetime
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import urljoin
 from zoneinfo import ZoneInfo
 ROOT=Path(__file__).resolve().parents[1]
 FEED='https://anchor.fm/s/9fd320a8/podcast/rss'
+MAGAZINE_BASE='https://prazeres-interrompidos.github.io/revista-prazeres-interrompidos/'
+MAGAZINE_READER='https://www.prazeresinterrompidos.pt/revista-do-podcast/Edicao-Atual'
 NS={'i':'http://www.itunes.com/dtds/podcast-1.0.dtd','content':'http://purl.org/rss/1.0/modules/content/'}
 def esc(v): return html.escape(str(v),quote=True)
 def url(v):
  return v if v.startswith(('https://','http://')) else ''
+def magazine_feature():
+ # A capa fica disponível mesmo antes de o JavaScript atualizar o catálogo.
+ edition={'number':'1','month':'novembro 2026','cover':MAGAZINE_BASE+'reviews/assets/814ee78bf02c349b315baf0c0230416a4dd6e5d205e9dd9db2d12d899721e7d7.webp'}
+ try:
+  request=urllib.request.Request(MAGAZINE_BASE+'catalog.json?refresh='+str(time.time_ns()),headers={'Cache-Control':'no-cache','User-Agent':'PrazeresInterrompidos/1.1'})
+  with urllib.request.urlopen(request,timeout=12) as response: catalog=json.load(response)
+  published=[e for e in catalog.get('editions',[]) if e.get('released') is True and re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])',str(e.get('id',''))) and url(urljoin(MAGAZINE_BASE,str(e.get('cover','')))) and e.get('cover')]
+  if published: edition=max(published,key=lambda e:e['id'])
+ except Exception:
+  print('Catálogo da revista temporariamente indisponível; mantida a capa de reserva.')
+ number=str(edition.get('number','')).strip()
+ if number.isdigit(): number=str(int(number))
+ label=('N.º '+number+' • ' if number else '')+str(edition.get('month','')).upper()
+ cover=urljoin(MAGAZINE_BASE,str(edition['cover']))
+ return f'''<aside class="latest-magazine" data-latest-magazine aria-label="Última edição da Revista do Podcast"><a class="latest-magazine__link" href="{MAGAZINE_READER}" target="_blank" rel="noopener noreferrer" aria-label="Ler a Revista do Podcast — {esc(label)} (abre num novo separador)"><span class="latest-magazine__eyebrow">REVISTA DO PODCAST</span><img class="latest-magazine__cover" data-magazine-cover src="{esc(cover)}" alt="Capa da Revista do Podcast — {esc(label)}" width="600" height="900" decoding="async"><span class="latest-magazine__edition" data-magazine-edition>{esc(label)}</span><span class="latest-magazine__action">Ler revista</span></a></aside>'''
 class CleanHTML(HTMLParser):
  allowed={'p','br','strong','em','b','i','ul','ol','li','a','blockquote','h2','h3'}
  def __init__(self): super().__init__(convert_charrefs=True); self.out=[]; self.blocked=0
@@ -82,7 +100,7 @@ def main():
  if not items: raise RuntimeError('O RSS não contém episódios com áudio; publicação cancelada.')
  items.sort(key=lambda e:e['dateISO'],reverse=True)
  out=ROOT/'public'; assets=out/'assets'; assets.mkdir(parents=True,exist_ok=True)
- for name in ('style.css','app.js','live.js','apple-top10.js','apple-top10.css'): (assets/name).write_text((ROOT/name).read_text(),encoding='utf-8')
+ for name in ('style.css','app.js','live.js','apple-top10.js','apple-top10.css','latest-magazine.js'): (assets/name).write_text((ROOT/name).read_text(),encoding='utf-8')
  (assets/'episodes.js').write_text('window.EPISODES='+json.dumps(items,ensure_ascii=False).replace('<','\\u003c')+';',encoding='utf-8')
  # Fotografias geridas no ficheiro vozes.json; imagens podem ser locais ou incorporadas.
  (assets/'vozes.json').write_text((ROOT/'vozes.json').read_text(encoding='utf-8'),encoding='utf-8')
@@ -91,7 +109,9 @@ def main():
  (assets/'atualizacao.json').write_text(json.dumps({'generated_at':datetime.now(ZoneInfo('UTC')).isoformat(),'count':len(items),'ids':[e['id'] for e in items]},ensure_ascii=False),encoding='utf-8')
  base=args.base_url.rstrip('/')
  home=f'''<section class="intro"><img class="podcast-logo" src="{esc(fallback)}" alt="Logótipo do Podcast Prazeres Interrompidos" width="150" height="150"><p class="eyebrow">O PODCAST · PRAZERES INTERROMPIDOS</p><h1>Os livros têm voz.<br><em>Descobre a tua próxima leitura.</em></h1><p>Histórias, leituras e encontros com os livros e os escritores.</p><p class="app-install-wrap"><a class="app-install-button" href="https://prazeres-interrompidos.github.io/app-prazeres-interrompidos/" target="_blank" rel="noopener noreferrer">Instalar a app dos livros</a></p><p class="count">{len(items)} episódios para descobrir</p></section><section class="apple-top10" data-apple-top10 hidden aria-labelledby="apple-top10-title" aria-live="polite"><div class="apple-top10__head"><h2 class="apple-top10__title" id="apple-top10-title">As melhores posições do dia</h2><time class="apple-top10__date" data-top10-date></time></div><ul class="apple-top10__list" data-top10-list></ul><a class="apple-top10__link" href="https://www.prazeresinterrompidos.pt/o-mundo-podcast/Observatorio-do-Podcast" target="_blank" rel="noopener noreferrer">Observatório do Podcast</a></section><section class="voices" id="voices-section" aria-label="Vozes do Podcast"><h2>Vozes do Podcast</h2><div id="voices" class="voices-list"></div><p id="voices-empty">As vozes que dão vida aos livros.</p></section><section aria-label="Episódios"><div class="section-heading"><h2>Todos os episódios</h2><span>Do mais recente ao mais antigo</span></div><form class="search" role="search" id="search-form"><label for="search">Procurar episódios</label><div class="search-field"><span aria-hidden="true">⌕</span><input type="search" id="search" placeholder="Título, livro, autor ou voz do podcast…" autocomplete="off"><button type="reset" id="clear-search" aria-label="Limpar pesquisa">×</button></div></form><p id="search-result" role="status" aria-live="polite"></p><div class="grid" id="episodes">{''.join(card(e) for e in items[:20])}</div><div class="load"><p id="progress" role="status">20 de {len(items)} episódios</p><button id="more" type="button" hidden>Ver mais <span aria-hidden="true">↓</span></button><noscript><p>Ative o JavaScript para ver os restantes episódios.</p></noscript></div></section><script src="assets/episodes.js"></script>'''
- (out/'index.html').write_text(page('Episódios',home,canonical=base+'/' if base else '',image=fallback,description='Ouça os episódios do Podcast Prazeres Interrompidos. Livros, leituras e escritores num só espaço.').replace('</head>', '<link rel="stylesheet" href="assets/apple-top10.css?v=5fcafa1f5e27"><script type="module" src="assets/apple-top10.js?v=5fcafa1f5e27"></script></head>'),encoding='utf-8')
+ home=home.replace('<section class="intro">','<section class="intro intro--magazine"><div class="intro-copy">',1).replace('</section>','</div>'+magazine_feature()+'</section>',1)
+ magazine_script='<script defer src="assets/latest-magazine.js?v='+hashlib.sha256((ROOT/'latest-magazine.js').read_bytes()).hexdigest()[:12]+'"></script>'
+ (out/'index.html').write_text(page('Episódios',home,canonical=base+'/' if base else '',image=fallback,description='Ouça os episódios do Podcast Prazeres Interrompidos. Livros, leituras e escritores num só espaço.').replace('</head>', '<link rel="stylesheet" href="assets/apple-top10.css?v=5fcafa1f5e27"><script type="module" src="assets/apple-top10.js?v=5fcafa1f5e27"></script>'+magazine_script+'</head>'),encoding='utf-8')
  for e in items:
   dest=out/'episodios'/e['id']; dest.mkdir(parents=True,exist_ok=True)
   body=f'''<a class="back" href="../../index.html">← Todos os episódios</a><article class="episode"><div class="episode-cover"><img src="{esc(e['image'])}" alt="Capa de {esc(e['title'])}" width="800" height="800"></div><div class="episode-info"><p class="eyebrow">PRAZERES INTERROMPIDOS · PODCAST</p><h1>{esc(e['title'])}</h1><p class="meta"><time datetime="{e['dateISO']}">{e['date']}</time><span>◷ {e['duration']}</span></p><section class="player" aria-label="Leitor de áudio"><audio id="audio" controls preload="none" src="{esc(e['audio'])}">O seu navegador não suporta áudio. <a href="{esc(e['audio'])}">Ouvir áudio</a></audio><div id="custom-player" hidden><div class="player-top"><button id="play" aria-label="Reproduzir" type="button">▶</button><span id="player-status">Ouvir este episódio</span><select id="speed" aria-label="Velocidade de reprodução"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></div><input id="seek" type="range" min="0" max="100" value="0" step="0.1" aria-label="Posição no episódio" disabled><div class="times"><span id="current">0:00</span><span id="total">{e['duration']}</span></div><div class="player-bottom"><button id="rewind" type="button" aria-label="Recuar 15 segundos">↶ 15 s</button><button id="forward" type="button" aria-label="Avançar 15 segundos">15 s ↷</button><label class="volume">Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume"></label></div></div><p id="audio-error" role="status"></p></section><section class="sharing" aria-label="Partilhar episódio"><h2>Partilhe esta escuta</h2><div class="share-buttons"><a data-share="whatsapp">WhatsApp</a><a data-share="facebook">Facebook</a><a data-share="x">X</a><a data-share="linkedin">LinkedIn</a><a data-share="telegram">Telegram</a><button id="copy" type="button">Copiar ligação</button><button id="native-share" type="button" hidden>Mais opções ↗</button></div></section></div></article><section class="description"><p class="eyebrow">SOBRE ESTE EPISÓDIO</p><h2>Uma história para descobrir</h2><div>{e['description'] or '<p>Este episódio não tem descrição no feed RSS.</p>'}</div></section>'''
@@ -115,3 +135,4 @@ def main():
  print(f'Gerados {len(items)} episódios em {out}')
  print('Episódio mais recente:',items[0]['title'],items[0]['date'])
 if __name__=='__main__': main()
+
