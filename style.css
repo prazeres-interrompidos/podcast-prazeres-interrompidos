@@ -44,15 +44,14 @@ header,main{max-width:none;width:100%;margin-left:0;margin-right:0}header{paddin
 .share-preview-dialog{width:min(560px,calc(100vw - 28px));max-height:90dvh;overflow:auto;border:1px solid #527f79;border-radius:16px;background:#101817;color:#f5f5f5;padding:22px}.share-preview-dialog::backdrop{background:#000b}.share-preview-head{display:flex;align-items:center;justify-content:space-between;gap:16px}.share-preview-head h2{font-size:21px;margin:0}.share-preview-dialog button,.share-preview-controls a{background:#153f3c;color:#fff;border:1px solid #527f79;border-radius:9px;padding:10px 15px;font:inherit;font-size:13px;text-decoration:none}.share-preview-dialog button:disabled{opacity:.5;cursor:default}.share-preview-network{font-weight:650}.share-preview-card{border:1px solid #485450;border-radius:10px;overflow:hidden;background:#19221f}.share-preview-card img{width:100%;max-height:360px;object-fit:contain;display:block;background:#050908}.share-preview-card>div{padding:16px}.share-preview-card small{color:#b2bfbb}.share-preview-card h3{font-size:18px;line-height:1.4;margin:8px 0}.share-preview-card p{font-size:14px;line-height:1.5;margin:0;color:#ced8d3}.share-preview-dialog label{display:block;font-size:13px;margin-top:18px}.share-preview-dialog input{display:block;width:100%;padding:10px;margin-top:6px;color:#fff;background:#050908;border:1px solid #527f79;border-radius:7px}.share-preview-note{font-size:12px;color:#b2bfbb}.share-preview-controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.episode-preview-button{font-weight:650}
 
 /* A última revista acompanha o texto de abertura. */
-.intro--magazine{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) clamp(240px,24vw,320px);align-items:center;column-gap:clamp(36px,6vw,120px)}
+.intro--magazine{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,34vw,620px);align-items:center;column-gap:clamp(36px,4vw,80px)}
 .intro-copy{min-width:0;max-width:1000px}.intro-copy>p:not(.eyebrow){color:var(--muted)}
-.latest-magazine{justify-self:center;width:100%;max-width:320px;margin:0 0 0 auto}
+.latest-magazine{justify-self:center;width:100%;max-width:320px;margin:0 auto}
 .latest-magazine__link{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;text-decoration:none;border-radius:3px}
 .latest-magazine__eyebrow{font-size:.875rem;letter-spacing:.15em;font-weight:700;color:var(--green)}
-.latest-magazine__cover{display:block;width:100%;height:auto;object-fit:contain;box-shadow:0 12px 36px #0006;transition:transform .2s}
+.latest-magazine__cover{display:block;width:100%;height:auto;object-fit:contain;box-shadow:0 12px 36px #0006}
 .latest-magazine__edition{font-size:.875rem;color:var(--muted)}
 .latest-magazine__action{font-size:1rem;font-weight:650;color:var(--green);text-decoration:underline;text-underline-offset:4px}
-.latest-magazine__link:hover .latest-magazine__cover{transform:translateY(-3px)}
 .latest-magazine__link:focus-visible{outline:3px solid #91c9c4;outline-offset:8px}
 @media(max-width:1000px){.intro--magazine{grid-template-columns:minmax(0,1fr);row-gap:30px}.latest-magazine{width:min(300px,78vw);margin:0 auto}}
 
