@@ -55,3 +55,9 @@ header,main{max-width:none;width:100%;margin-left:0;margin-right:0}header{paddin
 .latest-magazine__link:focus-visible{outline:3px solid #91c9c4;outline-offset:8px}
 @media(max-width:1000px){.intro--magazine{grid-template-columns:minmax(0,1fr);row-gap:30px}.latest-magazine{width:min(300px,78vw);margin:0 auto}}
 
+
+/* Uniformiza o rebordo da fotografia de Diana Santos com as restantes vozes. */
+.voice[title="Diana Santos"]{position:relative}
+.voice[title="Diana Santos"]::after{content:"";position:absolute;top:0;left:50%;transform:translateX(-50%);width:88px;height:88px;border-radius:50%;box-shadow:inset 0 0 0 2px #477a74;pointer-events:none;transition:box-shadow .2s}
+.voice[title="Diana Santos"]:hover::after{box-shadow:inset 0 0 0 2px #b4cf8d}
+@media(max-width:700px){.voice[title="Diana Santos"]::after{width:74px;height:74px}}
