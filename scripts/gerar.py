@@ -8,6 +8,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin
 from zoneinfo import ZoneInfo
+from spotify import index_spotify
 ROOT=Path(__file__).resolve().parents[1]
 FEED='https://anchor.fm/s/9fd320a8/podcast/rss'
 MAGAZINE_BASE='https://prazeres-interrompidos.github.io/revista-prazeres-interrompidos/'
@@ -82,7 +83,7 @@ def main():
  channel=ET.fromstring(raw).find('channel')
  if channel is None: raise RuntimeError('RSS sem canal')
  fallback=channel.find('i:image',NS); fallback=url(fallback.get('href','')) if fallback is not None else ''
- items=[]; seen=set()
+ items=[]; seen=set(); links={}
  for x in channel.findall('item'):
   enclosure=x.find('enclosure'); audio=url(enclosure.get('url','')) if enclosure is not None else ''
   if not audio: continue
@@ -91,6 +92,7 @@ def main():
   ident='episodio-'+hashlib.sha256(guid.encode()).hexdigest()[:20]
   if ident in seen: continue
   seen.add(ident)
+  links[ident]=(x.findtext("link") or "").strip()
   title=x.findtext('title') or 'Episódio'; im=x.find('i:image',NS)
   image=url(im.get('href','')) if im is not None else fallback
   try: date=parsedate_to_datetime(x.findtext('pubDate')).astimezone(ZoneInfo('Europe/Lisbon'))
@@ -101,6 +103,7 @@ def main():
  items.sort(key=lambda e:e['dateISO'],reverse=True)
  out=ROOT/'public'; assets=out/'assets'; assets.mkdir(parents=True,exist_ok=True)
  for name in ('style.css','app.js','live.js','video.js','apple-top10.js','apple-top10.css','latest-magazine.js'): (assets/name).write_text((ROOT/name).read_text(),encoding='utf-8')
+ (assets/'spotify.json').write_text(json.dumps(index_spotify(links, online=not args.feed_file),separators=(',',':')),encoding='utf-8')
  (assets/'episodes.js').write_text('window.EPISODES='+json.dumps(items,ensure_ascii=False).replace('<','\\u003c')+';',encoding='utf-8')
  # Fotografias geridas no ficheiro vozes.json; imagens podem ser locais ou incorporadas.
  (assets/'vozes.json').write_text((ROOT/'vozes.json').read_text(encoding='utf-8'),encoding='utf-8')
