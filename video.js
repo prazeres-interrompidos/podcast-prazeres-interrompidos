@@ -1,11 +1,48 @@
 'use strict';
 
-// Identificador permanente da página → identificador do episódio no Spotify.
-// A seleção é editorial. O RSS também apresenta os episódios de capa fixa como áudio.
 (() => {
-  const videos = new Map([
-    ['episodio-ece8baed06f1160adba8', '3JM2SMw8ZLEpHODfdGX0Zo'], // 507 · Na Tua Mão
-  ]);
+  // Apenas a série principal. A Anchor também chama vídeo aos episódios de capa fixa.
+  const visualEditions = new Set([569, 570]);
+  function isVisualEdition(title) {
+    const match = /^epis[oó]dio\s+(\d+)\b/iu.exec(title.trim());
+    return Boolean(match && visualEditions.has(Number(match[1])));
+  }
+
+  const videos = new Map(Object.entries(window.PI?.spotifyIds || {}));
+  const indexURL = new URL('spotify.json', document.currentScript.src);
+  const pending = new Map();
+  let timer;
+
+  // O RSS em direto pode chegar ao navegador antes da geração da página estática.
+  async function refreshIndex() {
+    timer = null;
+    for (const [parent] of pending) {
+      if (!parent.isConnected) pending.delete(parent);
+    }
+    if (!pending.size) return;
+    if (!document.hidden && navigator.onLine !== false) {
+      try {
+        const response = await fetch(indexURL, {cache:'no-cache'});
+        if (response.ok) {
+          const index = await response.json();
+          for (const [parent, {id,title}] of pending) {
+            if (!valid(index[id])) continue;
+            videos.set(id, index[id]);
+            pending.delete(parent);
+            if (parent.isConnected) {
+              parent.querySelector('.video-action')?.remove();
+              addButton(parent, index[id], title);
+            }
+          }
+        }
+      } catch (_) { /* O áudio mantém-se disponível sem acesso ao índice. */ }
+    }
+    if (pending.size && !timer) timer = setTimeout(refreshIndex, 180000);
+  }
+
+  function valid(code) {
+    return typeof code === 'string' && /^[A-Za-z0-9]{22}$/.test(code);
+  }
 
   function showVideo(trigger, spotifyId, title) {
     const cardLink = trigger.closest('.episode-card')?.querySelector('a.card')?.href;
@@ -89,20 +126,47 @@
     dialog.showModal();
   }
 
-  window.PI = window.PI || {};
-  window.PI.addEpisodeVideo = (parent, id, title) => {
-    const spotifyId = videos.get(id);
-    if (!spotifyId || !/^[A-Za-z0-9]{22}$/.test(spotifyId)) return;
-    const button = document.createElement('button');
-    button.type = 'button';
+  function addButton(parent, spotifyId, title, directLink) {
+    const button = document.createElement(directLink ? 'a' : 'button');
     button.className = 'episode-video';
-    button.setAttribute('aria-haspopup', 'dialog');
-    button.setAttribute('aria-label', 'Ver vídeo · ' + title);
+    if (directLink) {
+      button.href = directLink;
+      button.target = '_blank';
+      button.rel = 'noopener noreferrer';
+      button.setAttribute('aria-label', 'Ver vídeo no Spotify (abre noutro separador) · ' + title);
+      button.addEventListener('click', () => document.querySelectorAll('audio').forEach(audio => audio.pause()));
+    } else {
+      button.type = 'button';
+      button.setAttribute('aria-haspopup', 'dialog');
+      button.setAttribute('aria-label', 'Ver vídeo · ' + title);
+      button.addEventListener('click', () => showVideo(button, spotifyId, title));
+    }
     const icon = document.createElement('span');
     icon.setAttribute('aria-hidden', 'true');
-    button.append(icon, 'Ver vídeo');
-    button.addEventListener('click', () => showVideo(button, spotifyId, title));
-    if (parent.classList.contains('download-area')) parent.prepend(button);
-    else parent.append(button);
+    button.append(icon, directLink ? 'Ver vídeo ↗' : 'Ver vídeo');
+    const group = document.createElement('div');
+    group.className = 'video-action';
+    group.append(button);
+    if (isVisualEdition(title)) {
+      const badge = document.createElement('span');
+      badge.className = 'visual-edition';
+      badge.textContent = 'Edição visual';
+      group.append(badge);
+    }
+    if (parent.classList.contains('download-area')) parent.prepend(group);
+    else parent.append(group);
+  }
+
+  window.PI = window.PI || {};
+  window.PI.addEpisodeVideo = (parent, id, title, link) => {
+    if (!/^episodio-[a-f0-9]{20}$/.test(id)) return;
+    const code = videos.get(id);
+    if (valid(code)) return addButton(parent, code, title);
+    const directLink = link || window.PI.unresolved?.[id];
+    if (/^https:\/\/(?:podcasters|creators)\.spotify\.com\/pod\/(?:show|profile)\/octavio-nuno\/episodes\/[a-zA-Z0-9_-]+$/.test(directLink)) {
+      addButton(parent, null, title, directLink);
+    }
+    pending.set(parent, {id,title});
+    if (!timer) timer = setTimeout(refreshIndex, 1000);
   };
 })();

@@ -63,14 +63,20 @@ header,main{max-width:none;width:100%;margin-left:0;margin-right:0}header{paddin
  min-height:42px;padding:9px 18px;border:1px solid #659891;border-radius:24px;
  font-size:13px;font-weight:650;background:#153f3c;color:#fff;
 }
+a.episode-video {text-decoration:none}
 .episode-video:hover,.video-dialog button:hover {background:#205851}
 .episode-video span {position:relative;width:15px;height:12px;border:1.75px solid currentColor;border-radius:3px;margin-right:4px}
 .episode-video span::after {content:"";position:absolute;top:0;left:100%;margin-left:3px;height:100%;width:5px;background:currentColor;clip-path:polygon(0 30%,100% 0,100% 100%,0 70%)}
-.episode-card .episode-video {margin-top:12px;padding:7px 15px}
-.download-area:has(.episode-video) {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.video-action {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.episode-card .video-action {margin-top:12px}
+.episode-card .episode-video {padding:7px 15px}
+.visual-edition {display:inline-flex;align-items:center;gap:6px;border:1px solid #977b42;border-radius:6px;background:#28200f;color:#f7d99a;font-size:12px;font-weight:650;line-height:1.35;padding:5px 9px;white-space:nowrap}
+.visual-edition::before {content:"";width:6px;height:6px;background:#f7d99a;transform:rotate(45deg)}
+.episode-card .video-action:has(.visual-edition) {align-items:flex-start;flex-direction:column}
+.download-area:has(.video-action) {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 .download-area .episode-video {background:var(--accent);border-color:var(--accent);color:#102d29;min-height:45px}
 .download-area .episode-video:hover {background:#c9e5a5}
-.download-area:has(.episode-video) p {flex-basis:100%;margin:0}
+.download-area:has(.video-action) p {flex-basis:100%;margin:0}
 .video-dialog {
  width:min(880px,calc(100vw - 24px));max-width:none;max-height:94vh;max-height:94dvh;
  margin:auto;padding:0;overflow:auto;overscroll-behavior:contain;

@@ -31,40 +31,28 @@ def spotify_id(link):
     return match[1] if match else None
 
 
-def allowed(link, initial=True):
+def allowed(link):
     parsed = urlsplit(link)
-    if parsed.scheme != 'https' or parsed.netloc not in {
-        'podcasters.spotify.com', 'creators.spotify.com', 'anchor.fm',
-        'www.anchor.fm', 'open.spotify.com', 'spotify.link', 'spotifycreators-web.app.link',
-    }:
-        return False
-    return not initial or (parsed.netloc in {'podcasters.spotify.com', 'creators.spotify.com', 'anchor.fm'} and
-                           parsed.path.startswith(('/pod/show/octavio-nuno/episodes/', '/pod/profile/octavio-nuno/episodes/', '/octavio-nuno/episodes/')))
+    return (parsed.scheme == 'https' and
+            parsed.netloc in {'podcasters.spotify.com', 'creators.spotify.com', 'anchor.fm'} and
+            parsed.path.startswith(('/pod/show/octavio-nuno/episodes/',
+                                    '/pod/profile/octavio-nuno/episodes/',
+                                    '/octavio-nuno/episodes/')))
 
 
-def resolve(link, stop, deadline, trace=False):
+def resolve(link, stop, deadline):
     opener = build_opener(NoRedirect)
-    for step in range(7):
+    for _ in range(7):
         if stop.is_set() or time.monotonic() > deadline:
             return None, 'pendente'
-        if trace:
-            target = urlsplit(link)
-            print('Ligação do episódio:', target.hostname, target.path[:105], flush=True)
         code = spotify_id(link)
         if code:
             return code, 'ok'
-        if not allowed(link, initial=step == 0):
-            parsed = urlsplit(link)
-            return None, 'destino desconhecido: ' + str(parsed.hostname) + ' (' + str(step) + ')'
-
+        if not allowed(link):
+            return None, 'destino desconhecido'
         try:
-            with opener.open(Request(link, headers=HEADERS), timeout=7) as response:
-                # Algumas páginas antigas indicam o destino em vez de redirecionar.
-                page = response.read(150000).decode('utf-8', 'replace')
-                codes = set(re.findall(r'https://open\.spotify\.com/episode/([a-zA-Z0-9]{22})\b', page))
-                if len(codes) == 1:
-                    return codes.pop(), 'ok'
-                return None, 'sem destino único'
+            with opener.open(Request(link, headers=HEADERS), timeout=7):
+                return None, 'sem redirecionamento'
         except HTTPError as exc:
             with exc:
                 if exc.code in (301, 302, 303, 307, 308) and exc.headers.get('Location'):
@@ -89,22 +77,25 @@ def index_spotify(links, online=True):
         except Exception as exc:
             print('Sem índice Spotify anterior:', type(exc).__name__, flush=True)
     for key, link in links.items():
-        code = spotify_id(link)
+        try:
+            code = spotify_id(link)
+        except ValueError:
+            continue
         if code:
             ids[key] = code
     queue = [key for key, link in links.items() if key not in ids and link]
     print('Spotify: a consultar', len(queue), 'de', len(links), 'ligações.', flush=True)
     stop = Event()
     deadline = time.monotonic() + 210
-    def lookup(key, trace=False):
+    def lookup(key):
         try:
-            return resolve(links[key], stop, deadline, trace)
+            return resolve(links[key], stop, deadline)
         except Exception as exc:
             return None, type(exc).__name__
     if online and queue:
         results = Counter()
         for key in queue[:3]:
-            code, status = lookup(key, trace=key==queue[0])
+            code, status = lookup(key)
             results[status] += 1
             if code:
                 ids[key] = code
@@ -120,5 +111,5 @@ def index_spotify(links, online=True):
                     print('Spotify:', n, dict(results), flush=True)
         print('Resolução de ligações Spotify:', dict(results))
     index = {key: ids[key] for key in links if key in ids}
-    print('Spotify:', len(index), 'episódios identificados em', len(links), flush=True)
+    print('Spotify:', len(index), 'episódios identificados em', len(links), 'com', len(set(index.values())), 'destinos distintos', flush=True)
     return index

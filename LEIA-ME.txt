@@ -67,11 +67,13 @@ substituir os ficheiros. Faça Commit e Push no GitHub Desktop.
 Se já tiver fotografias configuradas, conserve o seu vozes.json.
 
 VÍDEO DOS EPISÓDIOS
-O botão «Ver vídeo» aparece na lista e na página do episódio. A lista videos
-no início de video.js associa o identificador da página (episodio-…)
-ao código de 22 caracteres da ligação pública do Spotify, após /episode/.
-Acrescente uma linha por episódio selecionado, sem os parâmetros da ligação.
-Retirar uma linha desativa o botão sem afetar o áudio, os favoritos ou a partilha.
-Esta seleção é necessária porque o RSS só inclui o áudio e não distingue
-vídeos com imagens em movimento dos que mantêm uma capa fixa.
-O Spotify só é carregado quando alguém escolhe «Ver vídeo».
+A geração do site procura a ligação de cada episódio no RSS e guarda os códigos
+públicos do Spotify em assets/spotify.json. Aproveita o índice da publicação
+anterior para consultar apenas as ligações que faltam. Se o RSS chegar antes
+do índice, «Ver vídeo ↗» abre o episódio no Spotify enquanto o site
+volta a procurar o código para poder mostrar o leitor incorporado. Só há contacto do navegador com o Spotify ao carregar em «Ver vídeo».
+
+O selo «Edição visual» é uma seleção editorial. Para assinalar ou retirar um
+episódio da série principal, atualize os números em visualEditions no início
+de video.js. As rubricas com numeração própria são independentes. O RSS
+não indica se as imagens mudam ou se o vídeo mostra apenas a capa.
