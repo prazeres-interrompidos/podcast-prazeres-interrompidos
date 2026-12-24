@@ -24,27 +24,39 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def spotify_id(link):
-    match = re.fullmatch(r'https://open\.spotify\.com/(?:intl-[a-zA-Z-]+/)?episode/([A-Za-z0-9]{22})/?(?:[?#].*)?', link)
+    parsed = urlsplit(link)
+    if parsed.scheme != 'https' or parsed.netloc != 'open.spotify.com':
+        return None
+    match = re.fullmatch(r'/(?:intl-[a-zA-Z-]+/)?(?:embed/)?episode/([A-Za-z0-9]{22})(?:/video)?/?', parsed.path)
     return match[1] if match else None
 
 
-def allowed(link):
+def allowed(link, initial=True):
     parsed = urlsplit(link)
-    return (parsed.scheme == 'https' and
-            parsed.netloc in {'podcasters.spotify.com', 'creators.spotify.com', 'anchor.fm'} and
-            parsed.path.startswith(('/pod/show/octavio-nuno/episodes/', '/octavio-nuno/episodes/')))
+    if parsed.scheme != 'https' or parsed.netloc not in {
+        'podcasters.spotify.com', 'creators.spotify.com', 'anchor.fm',
+        'www.anchor.fm', 'open.spotify.com', 'spotify.link', 'spotifycreators-web.app.link',
+    }:
+        return False
+    return not initial or (parsed.netloc in {'podcasters.spotify.com', 'creators.spotify.com', 'anchor.fm'} and
+                           parsed.path.startswith(('/pod/show/octavio-nuno/episodes/', '/pod/profile/octavio-nuno/episodes/', '/octavio-nuno/episodes/')))
 
 
-def resolve(link, stop, deadline):
+def resolve(link, stop, deadline, trace=False):
     opener = build_opener(NoRedirect)
-    for _ in range(5):
+    for step in range(7):
         if stop.is_set() or time.monotonic() > deadline:
             return None, 'pendente'
+        if trace:
+            target = urlsplit(link)
+            print('Ligação do episódio:', target.hostname, target.path[:105], flush=True)
         code = spotify_id(link)
         if code:
             return code, 'ok'
-        if not allowed(link):
-            return None, 'sem destino de episódio'
+        if not allowed(link, initial=step == 0):
+            parsed = urlsplit(link)
+            return None, 'destino desconhecido: ' + str(parsed.hostname) + ' (' + str(step) + ')'
+
         try:
             with opener.open(Request(link, headers=HEADERS), timeout=7) as response:
                 # Algumas páginas antigas indicam o destino em vez de redirecionar.
@@ -84,13 +96,21 @@ def index_spotify(links, online=True):
     print('Spotify: a consultar', len(queue), 'de', len(links), 'ligações.', flush=True)
     stop = Event()
     deadline = time.monotonic() + 210
-    def lookup(key):
+    def lookup(key, trace=False):
         try:
-            return resolve(links[key], stop, deadline)
+            return resolve(links[key], stop, deadline, trace)
         except Exception as exc:
             return None, type(exc).__name__
     if online and queue:
         results = Counter()
+        for key in queue[:3]:
+            code, status = lookup(key, trace=key==queue[0])
+            results[status] += 1
+            if code:
+                ids[key] = code
+        if not results['ok'] and len(queue) > 20:
+            stop.set()
+        queue = queue[3:]
         with ThreadPoolExecutor(max_workers=5) as pool:
             for n, (key, (code, status)) in enumerate(zip(queue, pool.map(lookup, queue)), 1):
                 results[status] += 1
