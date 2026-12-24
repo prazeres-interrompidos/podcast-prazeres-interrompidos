@@ -56,3 +56,44 @@ header,main{max-width:none;width:100%;margin-left:0;margin-right:0}header{paddin
 @media(max-width:1000px){.intro--magazine{grid-template-columns:minmax(0,1fr);row-gap:30px}.latest-magazine{width:min(300px,78vw);margin:0 auto}}
 
 
+
+/* Vídeo dos episódios */
+.episode-video,.video-dialog button {
+ display:inline-flex;align-items:center;justify-content:center;gap:10px;
+ min-height:42px;padding:9px 18px;border:1px solid #659891;border-radius:24px;
+ font-size:13px;font-weight:650;background:#153f3c;color:#fff;
+}
+.episode-video:hover,.video-dialog button:hover {background:#205851}
+.episode-video span {position:relative;width:15px;height:12px;border:1.75px solid currentColor;border-radius:3px;margin-right:4px}
+.episode-video span::after {content:"";position:absolute;top:0;left:100%;margin-left:3px;height:100%;width:5px;background:currentColor;clip-path:polygon(0 30%,100% 0,100% 100%,0 70%)}
+.episode-card .episode-video {margin-top:12px;padding:7px 15px}
+.download-area:has(.episode-video) {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.download-area .episode-video {background:var(--accent);border-color:var(--accent);color:#102d29;min-height:45px}
+.download-area .episode-video:hover {background:#c9e5a5}
+.download-area:has(.episode-video) p {flex-basis:100%;margin:0}
+.video-dialog {
+ width:min(880px,calc(100vw - 24px));max-width:none;max-height:94vh;max-height:94dvh;
+ margin:auto;padding:0;overflow:auto;overscroll-behavior:contain;
+ border:1px solid #43645f;border-radius:18px;background:#081713;color:#fff;
+ box-shadow:0 20px 70px #0009;
+}
+.video-dialog::backdrop {background:#000c}
+html:has(.video-dialog[open]) {overflow:hidden}
+.video-heading,.video-footer {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px}
+.video-heading h2 {margin:0;font:650 clamp(15px,2vw,18px)/1.4 system-ui;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.video-dialog button {flex:none}
+.video-dialog iframe {display:block;width:100%;height:auto;aspect-ratio:16/9;min-height:180px;border:0;background:#000}
+.video-footer {flex-wrap:wrap}
+.video-footer a {font-size:14px;color:#b1e3d9;text-underline-offset:4px}
+@media(max-width:520px) {
+ .video-heading,.video-footer {padding:10px;gap:8px}
+ .video-dialog button {padding:8px 12px}
+ .video-footer a {font-size:13px}
+ .episode-card .episode-video {padding:7px 12px;font-size:12px}
+}
+@media(orientation:landscape) and (max-height:620px) {
+ .video-dialog {width:min(calc(100vw - 20px),max(320px,calc((96dvh - 122px)*16/9)));max-height:98dvh}
+ .video-heading,.video-footer {padding:6px 12px}
+ .video-heading h2 {-webkit-line-clamp:1;font-size:14px}
+ .video-dialog iframe {min-height:0}
+}

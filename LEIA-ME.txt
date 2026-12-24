@@ -65,3 +65,13 @@ ATUALIZAR A VERSÃO EXISTENTE
 Copie o conteúdo desta pasta para a pasta atual do repositório e aceite
 substituir os ficheiros. Faça Commit e Push no GitHub Desktop.
 Se já tiver fotografias configuradas, conserve o seu vozes.json.
+
+VÍDEO DOS EPISÓDIOS
+O botão «Ver vídeo» aparece na lista e na página do episódio. A lista videos
+no início de video.js associa o identificador da página (episodio-…)
+ao código de 22 caracteres da ligação pública do Spotify, após /episode/.
+Acrescente uma linha por episódio selecionado, sem os parâmetros da ligação.
+Retirar uma linha desativa o botão sem afetar o áudio, os favoritos ou a partilha.
+Esta seleção é necessária porque o RSS só inclui o áudio e não distingue
+vídeos com imagens em movimento dos que mantêm uma capa fixa.
+O Spotify só é carregado quando alguém escolhe «Ver vídeo».
