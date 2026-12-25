@@ -103,3 +103,24 @@ html:has(.video-dialog[open]) {overflow:hidden}
  .video-heading h2 {-webkit-line-clamp:1;font-size:14px}
  .video-dialog iframe {min-height:0}
 }
+
+/* Partilha da página do episódio a partir da janela de vídeo */
+.video-footer a {margin-right:auto}
+.video-dialog .video-share-trigger {background:var(--accent);border-color:var(--accent);color:#102d29}
+.video-dialog .video-share-trigger:hover,.video-dialog .video-share-trigger[aria-expanded=true] {background:#d0e6b2}
+.video-sharing {padding:15px 18px 18px;border-top:1px solid #36534d;background:#0d211d}
+.video-sharing p {margin:0 0 8px;color:#c9dfdc;font-size:13px}
+.video-copy {display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.video-copy input,.video-sharing .app-share-copy {min-width:0;flex:1;padding:10px 12px;border:1px solid #43645f;border-radius:10px;background:#050e0c;color:#fff;font-size:14px}
+.video-sharing .share-buttons a,.video-sharing .share-buttons button {display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 14px;border:1px solid #527f79;font-size:13px}
+.video-sharing .share-buttons a:hover,.video-sharing .share-buttons button:hover {background:#205851}
+.video-sharing .extra-share-options {padding-bottom:4px}
+@media(max-width:580px) {
+ .video-footer a {flex-basis:100%}
+ .video-footer button {flex:1 1 auto;padding:8px 10px}
+ .video-sharing {padding:12px}
+ .video-copy {flex-wrap:wrap}
+ .video-copy input {flex-basis:130px;font-size:16px}
+ .video-copy button {flex:1 1 auto}
+ .video-sharing .share-buttons a,.video-sharing .share-buttons button {flex:1 1 auto;padding:7px 10px}
+}

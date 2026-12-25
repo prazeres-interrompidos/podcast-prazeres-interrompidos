@@ -7,7 +7,7 @@ const source = readFileSync(__dirname + '/video.js','utf8');
 const pageId = 'episodio-12345678901234567890';
 const spotify = '1234567890123456789012';
 
-function fixture(home = false) {
+function fixture(home = false, navigator = {}) {
   class Element extends EventTarget {
     constructor(tag) {
       super();
@@ -27,6 +27,9 @@ function fixture(home = false) {
     remove() {this.parent.children = this.parent.children.filter(c => c !== this);}
     closest(selector) {return selector === '.episode-card' && home ? this.parent.parent : null;}
     querySelector(selector) {return selector==='a.card' ? {href:'./episodios/'+pageId+'/'} : null;}
+    focus() {this.focused=true;}
+    select() {this.selected=true;}
+    scrollIntoView() {this.scrolled=true;}
     showModal() {this.open=true;}
     close() {this.open=false;this.dispatchEvent(new Event('close'));}
   }
@@ -37,7 +40,7 @@ function fixture(home = false) {
   play.addEventListener('click',()=>{audio.paused=false;});
   let frames=0;
   const document=Object.assign(new EventTarget(),{
-    currentScript:{src:"https://example.org/assets/video.js?v=1"},
+    currentScript:{src:"https://example.org/podcast/assets/video.js?v=1"},
     body, createElement(tag) {if(tag==='iframe') frames++; return new Element(tag);},
     getElementById(id) {if(id==='play') return play;},
     querySelectorAll(selector) {return selector==='audio'?[audio]:[];}
@@ -45,7 +48,7 @@ function fixture(home = false) {
   const window=new EventTarget();
   const location={assign(href) {this.href=href;}};
   window.PI={spotifyIds:{[pageId]:spotify}};
-  runInNewContext(source,{document,window,HTMLAudioElement:Audio,location,URL,setTimeout:()=>1});
+  runInNewContext(source,{document,window,navigator,HTMLAudioElement:Audio,location,URL,setTimeout:()=>1});
   const parent=new Element(home?'article':'div');
   parent.className=home?'episode-card':'download-area';
   const insert=(id,title='Livro & autor',link)=>window.PI.addEpisodeVideo(parent,id,title,link);
@@ -130,4 +133,53 @@ test('Um episódio novo pode usar a ligação oficial do RSS enquanto aguarda o 
   assert.equal(direct.target,'_blank');
   assert.equal(badge.textContent,'Edição visual');
   assert.equal(t.frames(),0);
+});
+
+test('A partilha do vídeo na lista e na página aponta sempre para o episódio no site', async()=>{
+  const url = 'https://example.org/podcast/episodios/'+pageId+'/';
+  for (const home of [true,false]) {
+    let copied,more;
+    const t=fixture(home,{clipboard:{writeText:async value=>{copied=value;}}});
+    t.window.moreShareOptions=(_button,_panel,getData)=>{more=getData;};
+    t.insert(pageId,'A & B — edição #3');
+    t.parent.children[0].children[0].click();
+    const [dialog]=t.body.children;
+    const [,iframe,footer,panel]=dialog.children;
+    const share=footer.children[2];
+    assert.equal(share.textContent,'Partilhar episódio');
+    assert.equal(panel.hidden,true);
+    share.click();
+    assert.equal(panel.hidden,false);
+    assert.equal(share['aria-expanded'],'true');
+    const [message,row,links]=panel.children;
+    const [field,copy]=row.children;
+    assert.equal(field.value,url);
+    assert.equal(more().url,url);
+    const [whatsapp,facebook,email]=links.children.slice(0,3).map(a=>new URL(a.href));
+    assert.equal(whatsapp.searchParams.get('text'),'A & B — edição #3\n'+url);
+    assert.equal(facebook.searchParams.get('u'),url);
+    assert.equal(email.searchParams.get('body'),'A & B — edição #3\n'+url);
+    copy.click();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(copied,url);
+    assert.equal(message.textContent,'Ligação copiada!');
+    assert.equal(dialog.dispatchEvent(new Event('cancel',{cancelable:true})),false);
+    assert.equal(panel.hidden,true);
+    assert.equal(dialog.children[1],iframe);
+    assert.equal(t.frames(),1);
+    assert.equal(dialog.open,true);
+    assert.equal(share['aria-expanded'],'false');
+  }
+});
+
+test('É possível selecionar a ligação manualmente se a cópia automática falhar',()=>{
+  const t=fixture();
+  t.insert(pageId);
+  t.parent.children[0].children[0].click();
+  const [, ,footer,panel]=t.body.children[0].children;
+  footer.children[2].click();
+  const [field,copy]=panel.children[1].children;
+  copy.click();
+  assert.equal(field.selected,true);
+  assert.equal(field.value,'https://example.org/podcast/episodios/'+pageId+'/');
 });

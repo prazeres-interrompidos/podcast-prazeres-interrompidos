@@ -31,7 +31,7 @@
             pending.delete(parent);
             if (parent.isConnected) {
               parent.querySelector('.video-action')?.remove();
-              addButton(parent, index[id], title);
+              addButton(parent, id, index[id], title);
             }
           }
         }
@@ -44,7 +44,95 @@
     return typeof code === 'string' && /^[A-Za-z0-9]{22}$/.test(code);
   }
 
-  function showVideo(trigger, spotifyId, title) {
+  function videoSharing(footer, dialog, title, id) {
+    // O endereço é sempre o da página permanente, mesmo na lista filtrada ou na vista em direto.
+    const pageURL = new URL('../episodios/' + id + '/', indexURL).href;
+    const share = document.createElement('button');
+    share.type = 'button';
+    share.className = 'video-share-trigger';
+    share.textContent = 'Partilhar episódio';
+    share.setAttribute('aria-expanded','false');
+    share.setAttribute('aria-controls','video-sharing');
+    footer.append(share);
+    const panel = document.createElement('div');
+    panel.className = 'video-sharing';
+    panel.id = 'video-sharing';
+    panel.hidden = true;
+    panel.setAttribute('role','group');
+    panel.setAttribute('aria-label','Partilhar a página do episódio');
+    const message = document.createElement('p');
+    message.setAttribute('role','status');
+    const label = 'Ligação para a página do episódio';
+    message.textContent = label;
+    const row = document.createElement('div');
+    row.className = 'video-copy';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.readOnly = true;
+    input.setAttribute('aria-label','Ligação do episódio');
+    input.value = pageURL;
+    input.addEventListener('click',()=>input.select());
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.textContent = 'Copiar ligação';
+    copy.addEventListener('click',async()=>{
+      try {
+        await navigator.clipboard.writeText(pageURL);
+        message.textContent = 'Ligação copiada!';
+      } catch {
+        input.focus();
+        input.select();
+        message.textContent = 'Copia a ligação selecionada.';
+      }
+    });
+    row.append(input,copy);
+    const choices = document.createElement('div');
+    choices.className = 'share-buttons';
+    const encodedURL = encodeURIComponent(pageURL);
+    const text = encodeURIComponent(title + '\n' + pageURL);
+    const channels = [
+      ['WhatsApp', 'https://wa.me/?text=' + text],
+      ['Facebook', 'https://www.facebook.com/sharer/sharer.php?u=' + encodedURL],
+      ['E-mail', 'mailto:?subject=' + encodeURIComponent(title) + '&body=' + text]
+    ];
+    for (const [name,href] of channels) {
+      const link = document.createElement('a');
+      link.textContent = name;
+      link.href = href;
+      if (!href.startsWith('mailto:')) {
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+      }
+      choices.append(link);
+    }
+    if (window.moreShareOptions) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.textContent = 'Mais opções';
+      choices.append(more);
+      window.moreShareOptions(more,choices,()=>({title,url:pageURL}),channels.map(([name])=>name));
+      more.addEventListener('click',()=>more.scrollIntoView({block:'nearest'}));
+    }
+    panel.append(message,row,choices);
+    dialog.append(panel);
+    dialog.addEventListener('cancel',event=>{
+      if (panel.hidden) return;
+      event.preventDefault();
+      share.click();
+      share.focus();
+    });
+    share.addEventListener('click',()=>{
+      panel.hidden = !panel.hidden;
+      share.setAttribute('aria-expanded',String(!panel.hidden));
+      if (!panel.hidden) {
+        message.textContent = label;
+        copy.focus({preventScroll:true});
+        panel.scrollIntoView({block:'nearest'});
+      }
+    });
+  }
+
+  function showVideo(trigger, spotifyId, title, id) {
     const cardLink = trigger.closest('.episode-card')?.querySelector('a.card')?.href;
     const dialog = document.createElement('dialog');
     const episodeURL = 'https://open.spotify.com/episode/' + spotifyId;
@@ -87,6 +175,7 @@
     audio.textContent = 'Ouvir no site';
     footer.append(external, audio);
     dialog.append(head, player, footer);
+    videoSharing(footer, dialog, title, id);
     document.body.append(dialog);
 
     const stopAudio = event => {
@@ -113,7 +202,7 @@
     });
     close.addEventListener('click', dismiss);
     external.addEventListener('click', dismiss);
-    dialog.addEventListener('cancel', () => player.remove());
+    dialog.addEventListener('cancel', event => { if (!event.defaultPrevented) player.remove(); });
     audio.addEventListener('click', () => {
       dismiss();
       if (cardLink) {
@@ -126,7 +215,7 @@
     dialog.showModal();
   }
 
-  function addButton(parent, spotifyId, title, directLink) {
+  function addButton(parent, id, spotifyId, title, directLink) {
     const button = document.createElement(directLink ? 'a' : 'button');
     button.className = 'episode-video';
     if (directLink) {
@@ -139,7 +228,7 @@
       button.type = 'button';
       button.setAttribute('aria-haspopup', 'dialog');
       button.setAttribute('aria-label', 'Ver vídeo · ' + title);
-      button.addEventListener('click', () => showVideo(button, spotifyId, title));
+      button.addEventListener('click', () => showVideo(button, spotifyId, title, id));
     }
     const icon = document.createElement('span');
     icon.setAttribute('aria-hidden', 'true');
@@ -161,10 +250,10 @@
   window.PI.addEpisodeVideo = (parent, id, title, link) => {
     if (!/^episodio-[a-f0-9]{20}$/.test(id)) return;
     const code = videos.get(id);
-    if (valid(code)) return addButton(parent, code, title);
+    if (valid(code)) return addButton(parent, id, code, title);
     const directLink = link || window.PI.unresolved?.[id];
     if (/^https:\/\/(?:podcasters|creators)\.spotify\.com\/pod\/(?:show|profile)\/octavio-nuno\/episodes\/[a-zA-Z0-9_-]+$/.test(directLink)) {
-      addButton(parent, null, title, directLink);
+      addButton(parent, id, null, title, directLink);
     }
     pending.set(parent, {id,title});
     if (!timer) timer = setTimeout(refreshIndex, 1000);
