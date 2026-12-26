@@ -153,13 +153,44 @@
     leave.setAttribute('aria-label', 'Sair do ecrã total');
     leave.hidden = true;
     stage.append(leave);
+    stage.tabIndex = -1;
+
+    // O iframe do Spotify recebe os toques diretamente. A página só mostra
+    // o botão de saída, sem colocar uma camada por cima do vídeo.
+    let idleTimer;
+    const reveal = () => {
+      clearTimeout(idleTimer);
+      stage.classList.toggle('video-idle',false);
+      if (leave.hidden || !dialog.open) return;
+      idleTimer = setTimeout(() => {
+        if (document.activeElement === leave && leave.matches(':focus-visible')) return;
+        stage.classList.toggle('video-idle',true);
+      },3000);
+    };
+    stage.addEventListener('animationstart',event => {
+      if (event.animationName === 'pi-controls-touch') reveal();
+    });
+    stage.addEventListener('pointermove',event => {
+      if (event.pointerType === 'mouse') reveal();
+    });
+    stage.addEventListener('focusin',event => {
+      if (event.target !== leave || leave.matches(':focus-visible')) reveal();
+    });
+    stage.addEventListener('keydown',reveal);
+    window.addEventListener('resize',reveal);
+    dialog.addEventListener('close',() => {
+      clearTimeout(idleTimer);
+      window.removeEventListener('resize',reveal);
+    },{once:true});
+
     const current = () => document.fullscreenElement || document.webkitFullscreenElement;
     const setExpanded = active => {
       if (!dialog.open || dialog.classList.contains('video-expanded') === active) return;
       dialog.classList.toggle('video-expanded', active);
       leave.hidden = !active;
       reportSize(active);
-      (active ? leave : expand).focus({preventScroll:true});
+      (active ? stage : expand).focus({preventScroll:true});
+      reveal();
     };
     // O ecrã total nativo do Spotify é independente da ampliação da página.
     // Só uma saída do nosso próprio pedido nativo pode reduzir a janela.
@@ -206,7 +237,11 @@
       }
       setExpanded(true);
     });
-    leave.addEventListener('click', exit);
+    leave.addEventListener('click', event => {
+      // Um toque na zona do botão invisível apenas o revela.
+      if (event.detail && stage.classList.contains('video-idle')) return reveal();
+      exit();
+    });
     // Em páginas incorporadas, Esc deve primeiro regressar à janela de vídeo.
     dialog.addEventListener('cancel', event => {
       if (leave.hidden) return;

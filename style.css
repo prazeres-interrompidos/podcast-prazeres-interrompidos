@@ -152,6 +152,14 @@ html:has(.video-dialog[open]) {overflow:hidden}
  padding:7px 14px;min-height:42px;border:1px solid #fff9;background:#071713b3;color:white;
 }
 .video-dialog .video-exit:hover,.video-dialog .video-exit:focus-visible {background:#153f3c}
+.video-expanded .video-stage.video-idle .video-exit {opacity:0}
+@media (prefers-reduced-motion:no-preference) {
+ .video-expanded .video-exit {transition:opacity .2s ease-out}
+}
+/* Um toque no leitor de outro domínio não chega à página. Sinalizar o
+   regresso ao estado de repouso sem modificar a imagem nem bloquear o toque. */
+@keyframes pi-controls-touch {from{outline-offset:0}to{outline-offset:0}}
+.video-expanded iframe:hover:not(:active) {animation:pi-controls-touch 1ms}
 @media (max-width:480px), (orientation:landscape) and (max-height:400px) {
  .video-heading .video-expand::before {display:none}
  .video-heading button {font-size:12px;padding:7px 10px}

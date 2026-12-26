@@ -408,3 +408,62 @@ test('Rodar o iPhone mantém o mesmo leitor ampliado no site e na app até tocar
     if(host==='app') assert.deepEqual(t.messages.map(m=>m[1]),[true,false]);
   }
 });
+
+test('«Sair» oculta-se após 3 s e um toque revela-o sem sair nem recarregar o vídeo',async()=>{
+  for(const host of ['app','page']) {
+    const t=fixture(false,iphone,{host,search:host==='page'?'?video=ecra-total':''});
+    t.insert(pageId);
+    if(host==='app') t.parent.children[0].children[0].click();
+    const [dialog]=t.body.children;
+    const [head,stage]=dialog.children;
+    const [player,leave]=stage.children;
+    const idle=()=>stage.classList.contains('video-idle');
+    const tap=()=>leave.dispatchEvent(Object.assign(new Event('click'),{detail:1}));
+    if(host==='app') head.children[1].click();
+    assert.equal(idle(),false);
+    assert.equal(await t.runTimer(),3000);
+    assert.equal(idle(),true);
+    stage.dispatchEvent(Object.assign(new Event('animationstart'),{animationName:'pi-controls-touch'}));
+    assert.equal(idle(),false);
+    assert.equal(await t.runTimer(),3000);
+    tap();
+    assert.equal(idle(),false);
+    assert.equal(dialog.classList.contains('video-expanded'),true);
+    assert.equal(leave.hidden,false);
+    tap();
+    assert.equal(leave.hidden,true);
+    assert.equal(t.timers.size,0);
+    assert.equal(stage.children[0],player);
+    assert.equal(t.frames(),1);
+    if(host==='app') assert.deepEqual(t.messages.map(m=>m[1]),[true,false]);
+  }
+});
+
+test('Rotação, rato e teclado revelam «Sair» e fechar cancela a ocultação',async()=>{
+  const t=fixture();
+  t.insert(pageId);
+  t.parent.children[0].children[0].click();
+  const [dialog]=t.body.children;
+  const [head,stage]=dialog.children;
+  const [,leave]=stage.children;
+  head.children[1].click();
+  for (const [target,event] of [
+    [t.window,new Event('resize')],
+    [stage,Object.assign(new Event('pointermove'),{pointerType:'mouse'})],
+    [stage,new Event('keydown')]
+  ]) {
+    await t.runTimer();
+    assert.equal(stage.classList.contains('video-idle'),true);
+    target.dispatchEvent(event);
+    assert.equal(stage.classList.contains('video-idle'),false);
+  }
+  t.document.activeElement=leave;
+  leave.matches=selector=>selector===':focus-visible';
+  await t.runTimer();
+  assert.equal(stage.classList.contains('video-idle'),false);
+  t.window.dispatchEvent(new Event('resize'));
+  assert.equal(t.timers.size,1);
+  head.children[2].click();
+  t.window.dispatchEvent(new Event('resize'));
+  assert.equal(t.timers.size,0);
+});
