@@ -301,6 +301,11 @@ test('Ecrã total e regresso à janela conservam o leitor, mesmo com restriçõe
       assert.equal(dialog.classList.contains('video-expanded'),true);
       assert.equal(leave.hidden,false);
       assert.equal(t.document.fullscreenElement===stage,mode==='native');
+      if(mode!=='native'){
+        fullscreen(frame);
+        fullscreen(null);
+        assert.equal(dialog.classList.contains('video-expanded'),true);
+      }
       if(action==='button') leave.click();
       else if(mode==='native') fullscreen(null);
       else assert.equal(dialog.dispatchEvent(new Event('cancel',{cancelable:true})),false);
@@ -363,4 +368,43 @@ test('Se o Safari impedir a nova janela, amplia dentro da área disponível',()=
   dialog.children[0].children[1].click();
   assert.equal(dialog.classList.contains('video-expanded'),true);
   assert.equal(t.frames(),1);
+});
+
+test('Rodar o iPhone mantém o mesmo leitor ampliado no site e na app até tocar em Sair',()=>{
+  for (const host of ['app','page']) {
+    const t=fixture(false,iphone,{host,search:host==='page'?'?video=ecra-total':''});
+    t.insert(pageId);
+    if(host==='app') t.parent.children[0].children[0].click();
+    const [dialog]=t.body.children;
+    const [head,stage]=dialog.children;
+    const [frame,leave]=stage.children;
+    const expand=head.children[1];
+    let requests=0;
+    stage.webkitRequestFullscreen=()=>{requests++;};
+    if(host==='app') expand.click();
+    assert.equal(requests,0);
+    assert.equal(leave.hidden,false);
+    for(const angle of [90,0,-90,0]) {
+      t.window.orientation=angle;
+      t.window.dispatchEvent(new Event('orientationchange'));
+      t.window.dispatchEvent(new Event('resize'));
+      for(const element of [null,frame,null]) {
+        t.document.webkitFullscreenElement=element;
+        t.document.dispatchEvent(new Event('webkitfullscreenchange'));
+        t.document.dispatchEvent(new Event('fullscreenchange'));
+      }
+      assert.equal(dialog.classList.contains('video-expanded'),true);
+      assert.equal(leave.hidden,false);
+      assert.equal(stage.children[0],frame);
+      assert.equal(t.frames(),1);
+    }
+    if(host==='app') assert.deepEqual(t.messages.map(m=>m[1]),[true]);
+    leave.click();
+    assert.equal(dialog.classList.contains('video-expanded'),false);
+    assert.equal(leave.hidden,true);
+    assert.equal(dialog.open,true);
+    t.window.dispatchEvent(new Event('resize'));
+    assert.equal(dialog.classList.contains('video-expanded'),false);
+    if(host==='app') assert.deepEqual(t.messages.map(m=>m[1]),[true,false]);
+  }
 });

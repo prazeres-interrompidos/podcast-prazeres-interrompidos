@@ -161,17 +161,27 @@
       reportSize(active);
       (active ? leave : expand).focus({preventScroll:true});
     };
+    // O ecrã total nativo do Spotify é independente da ampliação da página.
+    // Só uma saída do nosso próprio pedido nativo pode reduzir a janela.
+    let nativeStage = false;
     const update = () => {
-      if (current() === stage) setExpanded(true);
-      else if (!current()) setExpanded(false);
+      if (current() === stage) {
+        nativeStage = true;
+        setExpanded(true);
+      } else if (nativeStage && !current()) {
+        nativeStage = false;
+        setExpanded(false);
+      }
     };
     const exit = async () => {
-      if (current() === stage) {
+      if (!phone && current() === stage) {
         try {
           await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
         } catch { /* O utilizador pode já ter saído com a tecla Esc. */ }
+        if (current() === stage) return;
       }
-      if (!current()) setExpanded(false);
+      nativeStage = false;
+      setExpanded(false);
     };
     expand.addEventListener('click', async () => {
       // O Google Sites não permite ampliar para além do seu próprio iframe.
@@ -187,7 +197,8 @@
           return;
         }
       }
-      const request = stage.requestFullscreen || stage.webkitRequestFullscreen;
+      // No iPhone, a orientação só muda a geometria do leitor dentro da página.
+      const request = !phone && (stage.requestFullscreen || stage.webkitRequestFullscreen);
       if (request) {
         try {
           await request.call(stage);
@@ -202,9 +213,11 @@
       event.preventDefault();
       exit();
     });
-    for (const name of ['fullscreenchange','webkitfullscreenchange']) {
-      document.addEventListener(name, update);
-      dialog.addEventListener('close', () => document.removeEventListener(name, update), {once:true});
+    if (!phone) {
+      for (const name of ['fullscreenchange','webkitfullscreenchange']) {
+        document.addEventListener(name, update);
+        dialog.addEventListener('close', () => document.removeEventListener(name, update), {once:true});
+      }
     }
     dialog.addEventListener('close', () => reportSize(false), {once:true});
     return setExpanded;
@@ -301,7 +314,7 @@
       }
     }, {once:true});
     dialog.addEventListener('click', event => {
-      if (event.target !== dialog) return;
+      if (event.target !== dialog || dialog.classList.contains('video-expanded')) return;
       const rect = dialog.getBoundingClientRect();
       if (event.clientX < rect.left || event.clientX > rect.right ||
           event.clientY < rect.top || event.clientY > rect.bottom) dismiss();
