@@ -156,3 +156,14 @@ html:has(.video-dialog[open]) {overflow:hidden}
  .video-heading .video-expand::before {display:none}
  .video-heading button {font-size:12px;padding:7px 10px}
 }
+
+/* No iPhone, a dimensão maior do visor corresponde à largura do vídeo.
+   O mesmo leitor volta à orientação normal assim que o visor roda. */
+@media (orientation:portrait) {
+ .video-phone.video-expanded .video-stage {
+  position:absolute;top:50%;left:50%;
+  width:100vh;width:100dvh;height:100vw;height:100dvw;
+  transform:translate(-50%,-50%) rotate(90deg);
+ }
+ .video-phone.video-expanded .video-exit {right:max(12px,env(safe-area-inset-bottom))}
+}

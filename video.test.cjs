@@ -7,7 +7,7 @@ const source = readFileSync(__dirname + '/video.js','utf8');
 const pageId = 'episodio-12345678901234567890';
 const spotify = '1234567890123456789012';
 
-function fixture(home = false, navigator = {}, {legacy=false}={}) {
+function fixture(home = false, navigator = {}, {legacy=false,host='page',search=''}={}) {
   class Element extends EventTarget {
     constructor(tag) {
       super();
@@ -57,7 +57,12 @@ function fixture(home = false, navigator = {}, {legacy=false}={}) {
     querySelectorAll(selector) {return selector==='audio'?[audio]:[];}
   });
   const window=new EventTarget();
-  const location={assign(href) {this.href=href;}};
+  const messages=[];
+  window.name=host==='app'?'pi-podcast-app':'';
+  window.top=host==='page'?window:{};
+  window.parent={postMessage:(data,origin)=>messages.push([data.type,data.active,origin])};
+  const location={search,pathname:'/podcast/episodios/'+pageId+'/',assign(href) {this.href=href;}};
+  const history={replaceState(_state,_title,href){this.url=href;}};
   window.PI={spotifyIds:{[pageId]:spotify}};
   const index={}, timers=new Map();
   let serial=0;
@@ -67,7 +72,7 @@ function fixture(home = false, navigator = {}, {legacy=false}={}) {
     await job.fn();
     return job.delay;
   };
-  runInNewContext(source,{document,window,navigator,HTMLAudioElement:Audio,location,URL,Event,
+  runInNewContext(source,{document,window,navigator,HTMLAudioElement:Audio,location,history,URL,Event,
     fetch:async()=>({ok:true,json:async()=>index}),
     setTimeout(fn,delay){timers.set(++serial,{fn,delay});return serial;},
     clearTimeout(key){timers.delete(key);}
@@ -75,7 +80,7 @@ function fixture(home = false, navigator = {}, {legacy=false}={}) {
   const parent=new Element(home?'article':'div');
   parent.className=home?'episode-card':'download-area';
   const insert=(id,title='Livro & autor',link)=>window.PI.addEpisodeVideo(parent,id,title,link);
-  return {insert,parent,audio,body,location,window,document,frames:()=>frames,index,runTimer,timers};
+  return {insert,parent,audio,body,location,window,document,frames:()=>frames,index,runTimer,timers,messages,history};
 }
 
 test('Sem vídeo selecionado, só fica disponível o áudio',()=>{
@@ -311,4 +316,51 @@ test('Ecrã total e regresso à janela conservam o leitor, mesmo com restriçõe
     close.click();
     assert.equal(t.body.children.length,0);
   }
+});
+
+const iphone = {userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'};
+test('No iPhone, o Google Sites só abre a página ampliada do podcast após o pedido de ecrã total',()=>{
+  const t=fixture(true,iphone,{host:'google'});
+  const calls=[];
+  const reader={};
+  t.window.open=(href,target)=>{calls.push([href,target]);return reader;};
+  t.insert(pageId);
+  t.parent.children[0].children[0].click();
+  assert.equal(calls.length,0);
+  const [dialog]=t.body.children;
+  assert.equal(dialog.classList.contains('video-phone'),true);
+  dialog.children[0].children[1].click();
+  assert.deepEqual(calls,[['https://example.org/podcast/episodios/'+pageId+'/?video=ecra-total','_blank']]);
+  assert.equal(reader.opener,null);
+  assert.equal(t.body.children.length,0);
+  const full=fixture(false,iphone,{search:'?video=ecra-total'});
+  full.insert(pageId);
+  const [viewer]=full.body.children;
+  assert.equal(viewer.classList.contains('video-expanded'),true);
+  assert.equal(full.history.url,full.location.pathname);
+  viewer.children[1].children[1].click();
+  assert.equal(viewer.classList.contains('video-expanded'),false);
+  assert.equal(full.frames(),1);
+  assert.equal(viewer.children[3].children[1].children[0].value,'https://example.org'+full.location.pathname);
+});
+test('Na app do iPhone o vídeo mantém a posição e a navegação desaparece enquanto ampliado',()=>{
+  const t=fixture(true,iphone,{host:'app'});
+  t.insert(pageId);
+  t.parent.children[0].children[0].click();
+  const [dialog]=t.body.children;
+  dialog.children[0].children[1].click();
+  assert.equal(dialog.classList.contains('video-expanded'),true);
+  dialog.children[1].children[1].click();
+  assert.deepEqual(t.messages,[['pi:video-fullscreen',true,'https://example.org'],['pi:video-fullscreen',false,'https://example.org']]);
+  assert.equal(t.frames(),1);
+});
+test('Se o Safari impedir a nova janela, amplia dentro da área disponível',()=>{
+  const t=fixture(false,iphone,{host:'google'});
+  t.window.open=()=>null;
+  t.insert(pageId);
+  t.parent.children[0].children[0].click();
+  const [dialog]=t.body.children;
+  dialog.children[0].children[1].click();
+  assert.equal(dialog.classList.contains('video-expanded'),true);
+  assert.equal(t.frames(),1);
 });

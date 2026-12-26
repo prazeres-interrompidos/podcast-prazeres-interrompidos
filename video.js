@@ -10,6 +10,12 @@
 
   const videos = new Map(Object.entries(window.PI?.spotifyIds || {}));
   const indexURL = new URL('spotify.json', document.currentScript.src);
+  const phone = /iPhone|iPod/i.test(navigator.userAgent || navigator.platform || '');
+  const inApp = window.top !== window && window.name === 'pi-podcast-app';
+  const embeddedPhone = phone && window.top !== window && !inApp;
+  const reportSize = active => {
+    if (inApp) window.parent.postMessage({type:'pi:video-fullscreen',active}, indexURL.origin);
+  };
   const pending = new Map();
   let timer, refreshing = false;
 
@@ -139,7 +145,7 @@
   }
 
   // Ampliar o mesmo leitor evita interromper o vídeo ao entrar e sair do ecrã total.
-  function setupFullscreen(dialog, stage, expand) {
+  function setupFullscreen(dialog, stage, expand, id, close) {
     const leave = document.createElement('button');
     leave.type = 'button';
     leave.className = 'video-exit';
@@ -152,6 +158,7 @@
       if (!dialog.open || dialog.classList.contains('video-expanded') === active) return;
       dialog.classList.toggle('video-expanded', active);
       leave.hidden = !active;
+      reportSize(active);
       (active ? leave : expand).focus({preventScroll:true});
     };
     const update = () => {
@@ -167,6 +174,19 @@
       if (!current()) setExpanded(false);
     };
     expand.addEventListener('click', async () => {
+      // O Google Sites não permite ampliar para além do seu próprio iframe.
+      // Abrir no gesto do utilizador, antes de qualquer pedido assíncrono.
+      if (embeddedPhone) {
+        const page = new URL('../episodios/' + id + '/',indexURL);
+        page.searchParams.set('video','ecra-total');
+        let reader;
+        try { reader = window.open(page.href,'_blank'); } catch { /* usar a área disponível */ }
+        if (reader) {
+          try { reader.opener = null; } catch { /* contexto já isolado */ }
+          close.click();
+          return;
+        }
+      }
       const request = stage.requestFullscreen || stage.webkitRequestFullscreen;
       if (request) {
         try {
@@ -186,9 +206,11 @@
       document.addEventListener(name, update);
       dialog.addEventListener('close', () => document.removeEventListener(name, update), {once:true});
     }
+    dialog.addEventListener('close', () => reportSize(false), {once:true});
+    return setExpanded;
   }
 
-  function showVideo(trigger, id, title, directLink) {
+  function showVideo(trigger, id, title, directLink, expanded = false) {
     const cardLink = trigger.closest('.episode-card')?.querySelector('a.card')?.href;
     const dialog = document.createElement('dialog');
     const native = typeof dialog.showModal === 'function';
@@ -196,6 +218,7 @@
     document.querySelectorAll('audio').forEach(audio => audio.pause());
 
     dialog.className = 'video-dialog';
+    if (phone) dialog.classList.add('video-phone');
     dialog.setAttribute('aria-labelledby', 'video-title');
     const head = document.createElement('div');
     head.className = 'video-heading';
@@ -254,7 +277,7 @@
     stage.className = 'video-stage';
     stage.append(player);
     dialog.append(head, stage, footer);
-    setupFullscreen(dialog, stage, expand);
+    const setExpanded = setupFullscreen(dialog, stage, expand, id, close);
     videoSharing(footer, dialog, title, id);
     document.body.append(dialog);
 
@@ -306,6 +329,7 @@
         if (event.key === 'Escape' && dialog.dispatchEvent(new Event('cancel',{cancelable:true}))) dismiss();
       });
     }
+    if (expanded && valid(spotifyId)) setExpanded(true);
     if (!valid(spotifyId)) refreshIndex();
   }
 
@@ -330,6 +354,13 @@
     }
     if (parent.classList.contains('download-area')) parent.prepend(group);
     else parent.append(group);
+    // Só a vista própria pedida em «Ecrã total» abre ampliada. A partilha
+    // continua a apontar para a página normal, sem reprodução automática.
+    if (window.top === window && parent.classList.contains('download-area') &&
+        location.search === '?video=ecra-total' && valid(videos.get(id))) {
+      history.replaceState(history.state,'',location.pathname);
+      showVideo(button,id,title,directLink,true);
+    }
   }
 
   window.PI = window.PI || {};
