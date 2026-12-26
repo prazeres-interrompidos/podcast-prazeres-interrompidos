@@ -122,7 +122,7 @@
     panel.append(message,row,choices);
     dialog.append(panel);
     dialog.addEventListener('cancel',event=>{
-      if (panel.hidden) return;
+      if (event.defaultPrevented || panel.hidden) return;
       event.preventDefault();
       share.click();
       share.focus();
@@ -136,6 +136,56 @@
         panel.scrollIntoView({block:'nearest'});
       }
     });
+  }
+
+  // Ampliar o mesmo leitor evita interromper o vídeo ao entrar e sair do ecrã total.
+  function setupFullscreen(dialog, stage, expand) {
+    const leave = document.createElement('button');
+    leave.type = 'button';
+    leave.className = 'video-exit';
+    leave.textContent = 'Sair';
+    leave.setAttribute('aria-label', 'Sair do ecrã total');
+    leave.hidden = true;
+    stage.append(leave);
+    const current = () => document.fullscreenElement || document.webkitFullscreenElement;
+    const setExpanded = active => {
+      if (!dialog.open || dialog.classList.contains('video-expanded') === active) return;
+      dialog.classList.toggle('video-expanded', active);
+      leave.hidden = !active;
+      (active ? leave : expand).focus({preventScroll:true});
+    };
+    const update = () => {
+      if (current() === stage) setExpanded(true);
+      else if (!current()) setExpanded(false);
+    };
+    const exit = async () => {
+      if (current() === stage) {
+        try {
+          await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+        } catch { /* O utilizador pode já ter saído com a tecla Esc. */ }
+      }
+      if (!current()) setExpanded(false);
+    };
+    expand.addEventListener('click', async () => {
+      const request = stage.requestFullscreen || stage.webkitRequestFullscreen;
+      if (request) {
+        try {
+          await request.call(stage);
+        } catch { /* Alguns navegadores só deixam ampliar dentro da página. */ }
+      }
+      setExpanded(true);
+    });
+    leave.addEventListener('click', exit);
+    // Em páginas incorporadas, Esc deve primeiro regressar à janela de vídeo.
+    dialog.addEventListener('cancel', event => {
+      if (leave.hidden) return;
+      event.preventDefault();
+      exit();
+    });
+    for (const name of ['fullscreenchange','webkitfullscreenchange']) {
+      document.addEventListener(name, update);
+      dialog.addEventListener('close', () => document.removeEventListener(name, update), {once:true});
+    }
   }
 
   function showVideo(trigger, id, title, directLink) {
@@ -156,7 +206,12 @@
     close.type = 'button';
     close.autofocus = true;
     close.textContent = 'Fechar';
-    head.append(heading, close);
+    const expand = document.createElement('button');
+    expand.type = 'button';
+    expand.className = 'video-expand';
+    expand.textContent = 'Ecrã total';
+    expand.hidden = !valid(spotifyId);
+    head.append(heading, expand, close);
 
     const footer = document.createElement('div');
     footer.className = 'video-footer';
@@ -188,13 +243,18 @@
         const frame = makePlayer(code);
         player.replaceWith(frame);
         player = frame;
+        expand.hidden = false;
       }});
     }
     const audio = document.createElement('button');
     audio.type = 'button';
     audio.textContent = 'Ouvir no site';
     footer.append(external, audio);
-    dialog.append(head, player, footer);
+    const stage = document.createElement('div');
+    stage.className = 'video-stage';
+    stage.append(player);
+    dialog.append(head, stage, footer);
+    setupFullscreen(dialog, stage, expand);
     videoSharing(footer, dialog, title, id);
     document.body.append(dialog);
 
@@ -243,7 +303,7 @@
       dialog.open = true;
       close.focus();
       dialog.addEventListener('keydown', event => {
-        if (event.key === 'Escape') dismiss();
+        if (event.key === 'Escape' && dialog.dispatchEvent(new Event('cancel',{cancelable:true}))) dismiss();
       });
     }
     if (!valid(spotifyId)) refreshIndex();

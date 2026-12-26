@@ -14,7 +14,11 @@ function fixture(home = false, navigator = {}, {legacy=false}={}) {
       this.tag = tag;
       this.children = [];
       this.isConnected = true;
-      this.classList = {contains: name => this.className === name,add: name => this.className += ' '+name};
+      this.classList = {
+        contains: name => this.className?.split(' ').includes(name),
+        add: name => this.className += ' '+name,
+        toggle: (name,on) => this.className = this.className.split(' ').filter(x=>x!==name).concat(on?[name]:[]).join(' ')
+      };
       if (legacy && tag === 'dialog') this.showModal=undefined;
     }
     setAttribute(k,v) {this[k]=v;}
@@ -71,7 +75,7 @@ function fixture(home = false, navigator = {}, {legacy=false}={}) {
   const parent=new Element(home?'article':'div');
   parent.className=home?'episode-card':'download-area';
   const insert=(id,title='Livro & autor',link)=>window.PI.addEpisodeVideo(parent,id,title,link);
-  return {insert,parent,audio,body,location,window,frames:()=>frames,index,runTimer,timers};
+  return {insert,parent,audio,body,location,window,document,frames:()=>frames,index,runTimer,timers};
 }
 
 test('Sem vídeo selecionado, só fica disponível o áudio',()=>{
@@ -87,13 +91,14 @@ test('Página de episódio só carrega o Spotify a pedido e preserva o áudio em
   assert.equal(t.frames(),0);
   trigger.click();
   const [dialog]=t.body.children;
-  const [head,player,footer]=dialog.children;
+  const [head,stage,footer]=dialog.children;
+  const [player]=stage.children;
   assert.equal(t.audio.paused,true);
   assert.equal(player.src,'https://open.spotify.com/embed/episode/'+spotify+'/video?utm_source=generator');
   assert.match(player.allow,/encrypted-media/);
   assert.equal(player.allowFullscreen,true);
   assert.equal(footer.children[0].href,'https://open.spotify.com/episode/'+spotify);
-  head.children[1].click();
+  head.children[2].click();
   assert.equal(t.body.children.length,0);
   assert.equal(t.audio.paused,true);
   trigger.click();
@@ -154,7 +159,8 @@ test('Um episódio em direto mantém a janela aberta até chegar o vídeo, na li
     trigger.click();
     const [dialog]=t.body.children;
     assert.equal(dialog.open,true);
-    assert.equal(dialog.children[1].role,'status');
+    assert.equal(dialog.children[1].children[0].role,'status');
+    assert.equal(dialog.children[0].children[1].hidden,true);
     const [external,listen,share]=dialog.children[2].children;
     assert.equal(external.href,feedLink);
     assert.equal(external.textContent,'Abrir no Spotify ↗');
@@ -165,12 +171,13 @@ test('Um episódio em direto mantém a janela aberta até chegar o vídeo, na li
     assert.equal(t.frames(),0);
     t.index[other]=spotify;
     assert.equal(await t.runTimer(),30000);
-    assert.equal(dialog.children[1].src,'https://open.spotify.com/embed/episode/'+spotify+'/video?utm_source=generator');
+    assert.equal(dialog.children[0].children[1].hidden,false);
+    assert.equal(dialog.children[1].children[0].src,'https://open.spotify.com/embed/episode/'+spotify+'/video?utm_source=generator');
     assert.equal(external.href,'https://open.spotify.com/episode/'+spotify);
     assert.equal(t.timers.size,0);
     assert.equal(t.location.href,undefined);
     assert.equal(t.frames(),1);
-    dialog.children[0].children[1].click();
+    dialog.children[0].children[2].click();
     trigger.click();
     assert.equal(t.frames(),2);
     assert.equal(t.parent.children.length,1);
@@ -182,7 +189,7 @@ test('Fechar uma janela pendente impede o carregamento posterior do leitor',asyn
   t.insert(other,'Episódio 569',feedLink);
   const [trigger]=t.parent.children[0].children;
   trigger.click();
-  t.body.children[0].children[0].children[1].click();
+  t.body.children[0].children[0].children[2].click();
   t.index[other]=spotify;
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(t.frames(),0);
@@ -197,8 +204,8 @@ test('Mesmo sem showModal, o vídeo abre e fecha na página atual',()=>{
   t.parent.children[0].children[0].click();
   const [dialog]=t.body.children;
   assert.equal(dialog.open,true);
-  assert.equal(dialog.children[1].tag,'iframe');
-  dialog.children[0].children[1].click();
+  assert.equal(dialog.children[1].children[0].tag,'iframe');
+  dialog.children[0].children[2].click();
   assert.equal(t.body.children.length,0);
 });
 
@@ -209,7 +216,7 @@ test('O endereço do próprio episódio no Spotify permite incorporar o vídeo l
   t.insert(other,'Episódio 569','https://open.spotify.com/episode/'+spotify+'?si=123');
   t.parent.children[0].children[0].click();
   assert.equal(t.frames(),1);
-  assert.equal(t.body.children[0].children[1].src,'https://open.spotify.com/embed/episode/'+spotify+'/video?utm_source=generator');
+  assert.equal(t.body.children[0].children[1].children[0].src,'https://open.spotify.com/embed/episode/'+spotify+'/video?utm_source=generator');
 });
 
 test('A partilha do vídeo na lista e na página aponta sempre para o episódio no site', async()=>{
@@ -221,7 +228,8 @@ test('A partilha do vídeo na lista e na página aponta sempre para o episódio 
     t.insert(pageId,'A & B — edição #3');
     t.parent.children[0].children[0].click();
     const [dialog]=t.body.children;
-    const [,iframe,footer,panel]=dialog.children;
+    const [,stage,footer,panel]=dialog.children;
+    const [iframe]=stage.children;
     const share=footer.children[2];
     assert.equal(share.textContent,'Partilhar episódio');
     assert.equal(panel.hidden,true);
@@ -242,7 +250,7 @@ test('A partilha do vídeo na lista e na página aponta sempre para o episódio 
     assert.equal(message.textContent,'Ligação copiada!');
     assert.equal(dialog.dispatchEvent(new Event('cancel',{cancelable:true})),false);
     assert.equal(panel.hidden,true);
-    assert.equal(dialog.children[1],iframe);
+    assert.equal(stage.children[0],iframe);
     assert.equal(t.frames(),1);
     assert.equal(dialog.open,true);
     assert.equal(share['aria-expanded'],'false');
@@ -259,4 +267,48 @@ test('É possível selecionar a ligação manualmente se a cópia automática fa
   copy.click();
   assert.equal(field.selected,true);
   assert.equal(field.value,'https://example.org/podcast/episodios/'+pageId+'/');
+});
+
+test('Ecrã total e regresso à janela conservam o leitor, mesmo com restrições do navegador',async()=>{
+  for (const mode of ['native','unsupported','rejected']) {
+    const t=fixture();
+    t.insert(pageId);
+    t.parent.children[0].children[0].click();
+    const [dialog]=t.body.children;
+    const [head,stage,footer,panel]=dialog.children;
+    const [,expand,close]=head.children;
+    const [frame,leave]=stage.children;
+    const fullscreen=element=>{
+      t.document.fullscreenElement=element;
+      t.document.dispatchEvent(new Event('fullscreenchange'));
+    };
+    if(mode==='native'){
+      stage.requestFullscreen=async()=>fullscreen(stage);
+      t.document.exitFullscreen=async()=>fullscreen(null);
+    }
+    if(mode==='rejected') stage.requestFullscreen=async()=>{throw Error('fullscreen disabled');};
+    assert.equal(expand.textContent,'Ecrã total');
+    assert.equal(expand.hidden,false);
+    assert.equal(leave.hidden,true);
+    for(const action of ['button','escape']){
+      expand.click();
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(dialog.classList.contains('video-expanded'),true);
+      assert.equal(leave.hidden,false);
+      assert.equal(t.document.fullscreenElement===stage,mode==='native');
+      if(action==='button') leave.click();
+      else if(mode==='native') fullscreen(null);
+      else assert.equal(dialog.dispatchEvent(new Event('cancel',{cancelable:true})),false);
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(leave.hidden,true);
+      assert.equal(dialog.classList.contains('video-expanded'),false);
+      assert.equal(dialog.open,true);
+      assert.equal(stage.children[0],frame);
+      assert.equal(t.frames(),1);
+    }
+    footer.children[2].click();
+    assert.equal(panel.hidden,false);
+    close.click();
+    assert.equal(t.body.children.length,0);
+  }
 });
