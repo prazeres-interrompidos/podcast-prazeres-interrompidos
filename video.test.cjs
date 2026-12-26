@@ -7,13 +7,15 @@ const source = readFileSync(__dirname + '/video.js','utf8');
 const pageId = 'episodio-12345678901234567890';
 const spotify = '1234567890123456789012';
 
-function fixture(home = false, navigator = {}) {
+function fixture(home = false, navigator = {}, {legacy=false}={}) {
   class Element extends EventTarget {
     constructor(tag) {
       super();
       this.tag = tag;
       this.children = [];
-      this.classList = {contains: name => this.className === name};
+      this.isConnected = true;
+      this.classList = {contains: name => this.className === name,add: name => this.className += ' '+name};
+      if (legacy && tag === 'dialog') this.showModal=undefined;
     }
     setAttribute(k,v) {this[k]=v;}
     click() {this.dispatchEvent(new Event('click'));}
@@ -24,7 +26,12 @@ function fixture(home = false, navigator = {}) {
       }
     }
     prepend(node) {this.children.unshift(node);node.parent=this;}
-    remove() {this.parent.children = this.parent.children.filter(c => c !== this);}
+    remove() {this.parent.children = this.parent.children.filter(c => c !== this);this.isConnected=false;}
+    replaceWith(node) {
+      this.parent.children[this.parent.children.indexOf(this)]=node;
+      node.parent=this.parent;
+      this.isConnected=false;
+    }
     closest(selector) {return selector === '.episode-card' && home ? this.parent.parent : null;}
     querySelector(selector) {return selector==='a.card' ? {href:'./episodios/'+pageId+'/'} : null;}
     focus() {this.focused=true;}
@@ -48,11 +55,23 @@ function fixture(home = false, navigator = {}) {
   const window=new EventTarget();
   const location={assign(href) {this.href=href;}};
   window.PI={spotifyIds:{[pageId]:spotify}};
-  runInNewContext(source,{document,window,navigator,HTMLAudioElement:Audio,location,URL,setTimeout:()=>1});
+  const index={}, timers=new Map();
+  let serial=0;
+  const runTimer=async()=>{
+    const [key,job]=timers.entries().next().value;
+    timers.delete(key);
+    await job.fn();
+    return job.delay;
+  };
+  runInNewContext(source,{document,window,navigator,HTMLAudioElement:Audio,location,URL,Event,
+    fetch:async()=>({ok:true,json:async()=>index}),
+    setTimeout(fn,delay){timers.set(++serial,{fn,delay});return serial;},
+    clearTimeout(key){timers.delete(key);}
+  });
   const parent=new Element(home?'article':'div');
   parent.className=home?'episode-card':'download-area';
   const insert=(id,title='Livro & autor',link)=>window.PI.addEpisodeVideo(parent,id,title,link);
-  return {insert,parent,audio,body,location,window,frames:()=>frames};
+  return {insert,parent,audio,body,location,window,frames:()=>frames,index,runTimer,timers};
 }
 
 test('Sem vídeo selecionado, só fica disponível o áudio',()=>{
@@ -120,19 +139,77 @@ test('O selo Edição visual distingue apenas os números selecionados da série
   }
 });
 
-test('Um episódio novo pode usar a ligação oficial do RSS enquanto aguarda o índice',()=>{
-  const other='episodio-00000000000000000000';
+const other='episodio-00000000000000000000';
+const feedLink='https://podcasters.spotify.com/pod/show/octavio-nuno/episodes/Um-livro-e3jq67q';
+
+test('Um episódio em direto mantém a janela aberta até chegar o vídeo, na lista e no episódio',async()=>{
+  for(const home of [true,false]){
+    const t=fixture(home);
+    t.insert(other,'Episódio 569',feedLink);
+    const [trigger,badge]=t.parent.children[0].children;
+    assert.equal(trigger.tag,'button');
+    assert.equal(trigger.href,undefined);
+    assert.equal(trigger.children[1],'Ver vídeo');
+    assert.equal(badge.textContent,'Edição visual');
+    trigger.click();
+    const [dialog]=t.body.children;
+    assert.equal(dialog.open,true);
+    assert.equal(dialog.children[1].role,'status');
+    const [external,listen,share]=dialog.children[2].children;
+    assert.equal(external.href,feedLink);
+    assert.equal(external.textContent,'Abrir no Spotify ↗');
+    assert.equal(listen.textContent,'Ouvir no site');
+    assert.equal(share.textContent,'Partilhar episódio');
+    assert.equal(t.audio.paused,true);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(t.frames(),0);
+    t.index[other]=spotify;
+    assert.equal(await t.runTimer(),30000);
+    assert.equal(dialog.children[1].src,'https://open.spotify.com/embed/episode/'+spotify+'/video?utm_source=generator');
+    assert.equal(external.href,'https://open.spotify.com/episode/'+spotify);
+    assert.equal(t.timers.size,0);
+    assert.equal(t.location.href,undefined);
+    assert.equal(t.frames(),1);
+    dialog.children[0].children[1].click();
+    trigger.click();
+    assert.equal(t.frames(),2);
+    assert.equal(t.parent.children.length,1);
+  }
+});
+
+test('Fechar uma janela pendente impede o carregamento posterior do leitor',async()=>{
+  const t=fixture(true);
+  t.insert(other,'Episódio 569',feedLink);
+  const [trigger]=t.parent.children[0].children;
+  trigger.click();
+  t.body.children[0].children[0].children[1].click();
+  t.index[other]=spotify;
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(t.frames(),0);
+  assert.equal(t.body.children.length,0);
+  trigger.click();
+  assert.equal(t.frames(),1);
+});
+
+test('Mesmo sem showModal, o vídeo abre e fecha na página atual',()=>{
+  const t=fixture(false,{}, {legacy:true});
+  t.insert(pageId);
+  t.parent.children[0].children[0].click();
+  const [dialog]=t.body.children;
+  assert.equal(dialog.open,true);
+  assert.equal(dialog.children[1].tag,'iframe');
+  dialog.children[0].children[1].click();
+  assert.equal(t.body.children.length,0);
+});
+
+test('O endereço do próprio episódio no Spotify permite incorporar o vídeo logo no primeiro toque',()=>{
   const t=fixture(true);
   t.insert(other,'Episódio 569','https://example.org/sem-destino');
   assert.equal(t.parent.children.length,0);
-  const link='https://podcasters.spotify.com/pod/show/octavio-nuno/episodes/Um-livro-e3jq67q';
-  t.insert(other,'Episódio 569',link);
-  const [direct,badge]=t.parent.children[0].children;
-  assert.equal(direct.tag,'a');
-  assert.equal(direct.href,link);
-  assert.equal(direct.target,'_blank');
-  assert.equal(badge.textContent,'Edição visual');
-  assert.equal(t.frames(),0);
+  t.insert(other,'Episódio 569','https://open.spotify.com/episode/'+spotify+'?si=123');
+  t.parent.children[0].children[0].click();
+  assert.equal(t.frames(),1);
+  assert.equal(t.body.children[0].children[1].src,'https://open.spotify.com/embed/episode/'+spotify+'/video?utm_source=generator');
 });
 
 test('A partilha do vídeo na lista e na página aponta sempre para o episódio no site', async()=>{

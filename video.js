@@ -11,33 +11,39 @@
   const videos = new Map(Object.entries(window.PI?.spotifyIds || {}));
   const indexURL = new URL('spotify.json', document.currentScript.src);
   const pending = new Map();
-  let timer;
+  let timer, refreshing = false;
 
   // O RSS em direto pode chegar ao navegador antes da geração da página estática.
   async function refreshIndex() {
+    if (refreshing) return;
+    clearTimeout(timer);
     timer = null;
     for (const [parent] of pending) {
       if (!parent.isConnected) pending.delete(parent);
     }
     if (!pending.size) return;
     if (!document.hidden && navigator.onLine !== false) {
+      refreshing = true;
       try {
-        const response = await fetch(indexURL, {cache:'no-cache'});
+        const url = new URL(indexURL);
+        url.searchParams.set('v', Math.floor(Date.now()/30000));
+        const response = await fetch(url, {cache:'no-cache'});
         if (response.ok) {
           const index = await response.json();
-          for (const [parent, {id,title}] of pending) {
+          for (const [parent, {id,ready}] of pending) {
             if (!valid(index[id])) continue;
             videos.set(id, index[id]);
             pending.delete(parent);
-            if (parent.isConnected) {
-              parent.querySelector('.video-action')?.remove();
-              addButton(parent, id, index[id], title);
-            }
+            if (parent.isConnected) ready?.(index[id]);
           }
         }
       } catch (_) { /* O áudio mantém-se disponível sem acesso ao índice. */ }
+      finally { refreshing = false; }
     }
-    if (pending.size && !timer) timer = setTimeout(refreshIndex, 180000);
+    if (pending.size && !timer) {
+      const viewing = [...pending.keys()].some(element => element.open);
+      timer = setTimeout(refreshIndex, viewing ? 30000 : 180000);
+    }
   }
 
   function valid(code) {
@@ -132,17 +138,12 @@
     });
   }
 
-  function showVideo(trigger, spotifyId, title, id) {
+  function showVideo(trigger, id, title, directLink) {
     const cardLink = trigger.closest('.episode-card')?.querySelector('a.card')?.href;
     const dialog = document.createElement('dialog');
-    const episodeURL = 'https://open.spotify.com/episode/' + spotifyId;
-    const playerURL = 'https://open.spotify.com/embed/episode/' + spotifyId + '/video';
+    const native = typeof dialog.showModal === 'function';
+    const spotifyId = videos.get(id);
     document.querySelectorAll('audio').forEach(audio => audio.pause());
-
-    if (typeof dialog.showModal !== 'function') {
-      window.open(playerURL, '_blank', 'noopener,noreferrer');
-      return;
-    }
 
     dialog.className = 'video-dialog';
     dialog.setAttribute('aria-labelledby', 'video-title');
@@ -157,19 +158,38 @@
     close.textContent = 'Fechar';
     head.append(heading, close);
 
-    const player = document.createElement('iframe');
-    player.title = 'Vídeo no Spotify · ' + title;
-    player.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
-    player.allowFullscreen = true;
-    player.src = playerURL + '?utm_source=generator';
-
     const footer = document.createElement('div');
     footer.className = 'video-footer';
     const external = document.createElement('a');
-    external.href = episodeURL;
     external.target = '_blank';
     external.rel = 'noopener noreferrer';
     external.textContent = 'Abrir no Spotify ↗';
+    const makePlayer = code => {
+      external.href = 'https://open.spotify.com/episode/' + code;
+      const frame = document.createElement('iframe');
+      frame.title = 'Vídeo no Spotify · ' + title;
+      frame.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
+      frame.allowFullscreen = true;
+      frame.src = 'https://open.spotify.com/embed/episode/' + code + '/video?utm_source=generator';
+      return frame;
+    };
+    let player;
+    if (valid(spotifyId)) {
+      player = makePlayer(spotifyId);
+    } else {
+      // Durante a sincronização, só «Abrir no Spotify» pode sair do site.
+      external.href = directLink;
+      player = document.createElement('p');
+      player.className = 'video-wait';
+      player.setAttribute('role','status');
+      player.textContent = 'O vídeo vai aparecer aqui assim que estiver disponível. Entretanto, podes ouvir o episódio no site.';
+      pending.set(dialog, {id, ready(code) {
+        if (!dialog.open) return;
+        const frame = makePlayer(code);
+        player.replaceWith(frame);
+        player = frame;
+      }});
+    }
     const audio = document.createElement('button');
     audio.type = 'button';
     audio.textContent = 'Ouvir no site';
@@ -182,11 +202,14 @@
       if (dialog.open && event.target instanceof HTMLAudioElement) event.target.pause();
     };
     const dismiss = () => {
+      pending.delete(dialog);
       player.remove();
-      dialog.close();
+      if (native) dialog.close();
+      else dialog.dispatchEvent(new Event('close'));
     };
     document.addEventListener('play', stopAudio, true);
     dialog.addEventListener('close', () => {
+      pending.delete(dialog);
       document.removeEventListener('play', stopAudio, true);
       dialog.remove();
       window.removeEventListener('pagehide', dismiss);
@@ -212,27 +235,30 @@
       }
     });
     window.addEventListener('pagehide', dismiss, {once:true});
-    dialog.showModal();
+    if (native) dialog.showModal();
+    else {
+      dialog.classList.add('video-legacy');
+      dialog.setAttribute('role','dialog');
+      dialog.setAttribute('open','');
+      dialog.open = true;
+      close.focus();
+      dialog.addEventListener('keydown', event => {
+        if (event.key === 'Escape') dismiss();
+      });
+    }
+    if (!valid(spotifyId)) refreshIndex();
   }
 
-  function addButton(parent, id, spotifyId, title, directLink) {
-    const button = document.createElement(directLink ? 'a' : 'button');
+  function addButton(parent, id, title, directLink) {
+    const button = document.createElement('button');
     button.className = 'episode-video';
-    if (directLink) {
-      button.href = directLink;
-      button.target = '_blank';
-      button.rel = 'noopener noreferrer';
-      button.setAttribute('aria-label', 'Ver vídeo no Spotify (abre noutro separador) · ' + title);
-      button.addEventListener('click', () => document.querySelectorAll('audio').forEach(audio => audio.pause()));
-    } else {
-      button.type = 'button';
-      button.setAttribute('aria-haspopup', 'dialog');
-      button.setAttribute('aria-label', 'Ver vídeo · ' + title);
-      button.addEventListener('click', () => showVideo(button, spotifyId, title, id));
-    }
+    button.type = 'button';
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-label', 'Ver vídeo · ' + title);
+    button.addEventListener('click', () => showVideo(button, id, title, directLink));
     const icon = document.createElement('span');
     icon.setAttribute('aria-hidden', 'true');
-    button.append(icon, directLink ? 'Ver vídeo ↗' : 'Ver vídeo');
+    button.append(icon, 'Ver vídeo');
     const group = document.createElement('div');
     group.className = 'video-action';
     group.append(button);
@@ -249,13 +275,16 @@
   window.PI = window.PI || {};
   window.PI.addEpisodeVideo = (parent, id, title, link) => {
     if (!/^episodio-[a-f0-9]{20}$/.test(id)) return;
-    const code = videos.get(id);
-    if (valid(code)) return addButton(parent, id, code, title);
     const directLink = link || window.PI.unresolved?.[id];
+    const code = /^https:\/\/open\.spotify\.com\/(?:intl-[a-zA-Z-]+\/)?(?:embed\/)?episode\/([a-zA-Z0-9]{22})(?:\/video)?\/?(?:[?#].*)?$/.exec(directLink)?.[1];
+    if (code) videos.set(id,code);
+    if (valid(videos.get(id))) return addButton(parent, id, title);
     if (/^https:\/\/(?:podcasters|creators)\.spotify\.com\/pod\/(?:show|profile)\/octavio-nuno\/episodes\/[a-zA-Z0-9_-]+$/.test(directLink)) {
-      addButton(parent, id, null, title, directLink);
+      addButton(parent, id, title, directLink);
+      pending.set(parent, {id});
+    } else {
+      pending.set(parent, {id,ready:()=>addButton(parent, id, title)});
     }
-    pending.set(parent, {id,title});
-    if (!timer) timer = setTimeout(refreshIndex, 1000);
+    if (!timer && !refreshing) timer = setTimeout(refreshIndex, 1000);
   };
 })();
