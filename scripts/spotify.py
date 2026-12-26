@@ -12,6 +12,7 @@ from urllib.request import Request, HTTPRedirectHandler, build_opener, urlopen
 PUBLIC_INDEX = 'https://prazeres-interrompidos.github.io/podcast-prazeres-interrompidos/assets/spotify.json'
 HEADERS = {'User-Agent': 'PrazeresInterrompidos/1.1 (+https://www.prazeresinterrompidos.pt/)'}
 ARCHIVE = {
+    'episodio-e4aaec00cf21476b2fa4': '0FHMLN1IbMDfJjhd6qf60W',  # 569 · Separation
     'episodio-778895a5b4252d6e0eaa': '05Qd0VQwb77zSyaQxbiQMA',
     'episodio-ece8baed06f1160adba8': '3JM2SMw8ZLEpHODfdGX0Zo',
     'episodio-e50677c6cdc4bbce062e': '3qTIwx22tBaYaNeZKgHpLu',
