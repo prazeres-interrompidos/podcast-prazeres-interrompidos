@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
+const {webcrypto}=require('node:crypto');
 const {runInNewContext} = require('node:vm');
 const source = readFileSync(__dirname + '/video.js','utf8');
 // A seleção muda ao longo do tempo, por isso o teste acrescenta um episódio fictício.
@@ -72,14 +73,14 @@ function fixture(home = false, navigator = {}, {legacy=false,host='page',search=
     await job.fn();
     return job.delay;
   };
-  runInNewContext(source,{document,window,navigator,HTMLAudioElement:Audio,location,history,URL,Event,
+  runInNewContext(source,{document,window,navigator,HTMLAudioElement:Audio,location,history,URL,Event,crypto:webcrypto,TextEncoder,
     fetch:async()=>({ok:true,json:async()=>index}),
     setTimeout(fn,delay){timers.set(++serial,{fn,delay});return serial;},
     clearTimeout(key){timers.delete(key);}
   });
   const parent=new Element(home?'article':'div');
   parent.className=home?'episode-card':'download-area';
-  const insert=(id,title='Livro & autor',link)=>window.PI.addEpisodeVideo(parent,id,title,link);
+  const insert=(id,title='Livro & autor',link,description)=>window.PI.addEpisodeVideo(parent,id,title,link,description);
   return {insert,parent,audio,body,location,window,document,frames:()=>frames,index,runTimer,timers,messages,history};
 }
 
@@ -467,3 +468,57 @@ test('Rotação, rato e teclado revelam «Sair» e fechar cancela a ocultação'
   t.window.dispatchEvent(new Event('resize'));
   assert.equal(t.timers.size,0);
 });
+
+test('Os episódios agendados só criam leitor quando o título publicado corresponde ao número, voz e livro',async()=>{
+  const planned=[
+    ['Episódio 571 (voz de Rodrigo Alves) – O Deus das Moscas, William Golding', '2FKQLBiqoHP0NRrhu1pOzL'],
+    ['Episódio 572 (voz de Isabel Costa) – Hoje Preferia Não Me Ter Encontrado, Herta Müller', '3wC2jY2uax75wWRkiSueAH'],
+    ['Episódio 573 (voz de Ana Oliveira Cardoso) – A Vida Brinca Comigo, David Grossman', '0MmhIzR0v71qeiGy2kIUJv'],
+    ['Episódio 574 (voz de Paulo Jorge Pereira) – A Dama do Lago, Raymond Chandler', '17z8dwODEBpGIT2IvZUE2e'],
+    ['Episódio 575 (voz de Elizete Moniz) – The Accidental, Ali Smith', '4GALgwZhCz76XrVWAWZm0p'],
+    ['Episódio 576 (voz de Manuela Bailão) – A Casa Holandesa, Ann Patchett', '4OtvMc8Pk7CoFmKLvvAVJV'],
+    ['Episódio 577 (voz de Sivaldo Venerando)  - O Cavaleiro Inexistente, Italo Calvino', '27JfO9cz18bBDjDsCyyCpZ']
+  ];
+  for (const home of [true,false]){
+    for (const [title,code] of planned){
+      const t=fixture(home);
+      assert.equal(t.parent.children.length,0);
+      assert.equal(t.frames(),0);
+      await t.insert(other,title,feedLink);
+      assert.equal(t.parent.children[0].children[1].textContent,'Edição visual');
+      assert.equal(t.frames(),0);
+      assert.equal(t.timers.size,0);
+      t.parent.children[0].children[0].click();
+      assert.equal(t.body.children[0].children[1].children[0].src,'https://open.spotify.com/embed/episode/'+code+'/video?utm_source=generator');
+      assert.equal(t.body.children[0].children[2].children[0].href,'https://open.spotify.com/episode/'+code);
+    }
+  }
+});
+test('Não associa episódios com número coincidente mas voz ou livro diferente; ID direto prevalece',async()=>{
+  for (const title of [
+    'Episódio 571 (voz de Outra Pessoa) – O Deus das Moscas, William Golding',
+    'Episódio 571 (voz de Rodrigo Alves) – Outro livro, William Golding',
+    'Extra 571 (voz de Rodrigo Alves) – O Deus das Moscas, William Golding'
+  ]) {
+    const t=fixture(true);
+    await t.insert(other,title,feedLink);
+    assert.equal(t.parent.children[0].children.length,1);
+    t.parent.children[0].children[0].click();
+    assert.equal(t.frames(),0);
+  }
+  const t=fixture();
+  await t.insert(other,'Episódio 571 (voz de Rodrigo Alves) – O Deus das Moscas, William Golding','https://open.spotify.com/episode/'+spotify);
+  t.parent.children[0].children[0].click();
+  assert.equal(t.body.children[0].children[1].children[0].src,'https://open.spotify.com/embed/episode/'+spotify+'/video?utm_source=generator');
+});
+
+ test('O crédito do RSS identifica novas edições visuais sem editar a lista de números',()=>{
+  for (const home of [true,false]) {
+    const t=fixture(home);
+    t.insert(pageId,'Episódio 578',undefined,'<p>Edição visual <strong>criada com IA</strong>.</p>');
+    assert.equal(t.parent.children[0].children[1].textContent,'Edição visual');
+    const old=fixture(home);
+    old.insert(pageId,'Episódio 578',undefined,'<p>Voz: Pessoa</p>');
+    assert.equal(old.parent.children[0].children.length,1);
+  }
+ });

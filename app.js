@@ -108,7 +108,7 @@ if(grid&&Array.isArray(window.EPISODES)){
    const cover=document.createElement('div');cover.className='cover';const image=document.createElement('img');image.src=e.image;image.alt='Capa de '+e.title;image.loading='lazy';image.width=600;image.height=600;
    const listen=document.createElement('span');listen.className='listen';listen.textContent='▶ Ouvir episódio';cover.append(image,listen);
    const title=document.createElement('h2');title.textContent=e.title;const meta=document.createElement('p');meta.className='meta';const date=document.createElement('time');date.dateTime=e.dateISO;date.textContent=e.date;const duration=document.createElement('span');duration.textContent='◷ '+e.duration;meta.append(date,duration);link.append(cover,title,meta);const item=document.createElement('article');item.className='episode-card';const fav=document.createElement('button');fav.type='button';fav.className='favorite-toggle';const update=()=>{const selected=favorites.has(e.id);fav.textContent=selected?'♥':'♡';fav.setAttribute('aria-pressed',String(selected));fav.setAttribute('aria-label',(selected?'Retirar dos favoritos: ':'Guardar nos favoritos: ')+e.title);fav.title=selected?'Retirar dos favoritos':'Guardar nos favoritos'};update();fav.addEventListener('click',()=>{if(favorites.has(e.id))favorites.delete(e.id);else favorites.add(e.id);try{localStorage.setItem('pi-favorites-v1',JSON.stringify([...favorites]))}catch(_){notify('Não foi possível guardar os favoritos neste navegador.')}update();updateFavCount();if(onlyFavorites)filter()});const plus=document.createElement('button');plus.type='button';plus.className='playlist-add';plus.textContent='+';plus.title='Acrescentar à playlist';plus.setAttribute('aria-label','Acrescentar à playlist: '+e.title);plus.addEventListener('click',()=>playlists.add(e.id));item.append(link,fav,plus);
-   window.PI?.addEpisodeVideo?.(item,e.id,e.title,e.spotifyLink);
+   window.PI?.addEpisodeVideo?.(item,e.id,e.title,e.spotifyLink,e.description);
    frag.append(item);
   }
   grid.append(frag);shown=grid.children.length;progress.textContent=filtered.length?shown+' de '+filtered.length+' episódios':'';more.hidden=shown>=filtered.length;
@@ -206,7 +206,7 @@ audio.dataset.initialized='true';
  const downloadStatus=document.createElement('p');downloadStatus.setAttribute('role','status');const fallback=document.createElement('a');fallback.href=audio.src;fallback.target='_blank';fallback.rel='noopener noreferrer';fallback.textContent='Abrir o áudio para guardar';fallback.hidden=true;
  downloadArea.append(download,downloadStatus,fallback);document.querySelector('.player').after(downloadArea);
  const episodeId=liveId || location.pathname.match(/\/(episodio-[a-f0-9]{20})(?:\/(?:index\.html)?)?$/)?.[1];
- window.PI?.addEpisodeVideo?.(downloadArea,episodeId,title,spotifyLink);
+ window.PI?.addEpisodeVideo?.(downloadArea,episodeId,title,spotifyLink,document.querySelector('.description>div')?.textContent);
  download.addEventListener('click',async()=>{download.disabled=true;download.textContent='A descarregar…';downloadStatus.textContent='A preparar o ficheiro MP3.';fallback.hidden=true;const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),90000);
   try{const response=await fetch(audio.src,{signal:controller.signal});if(!response.ok)throw Error();const blob=await response.blob();if(!blob.size||(!blob.type.startsWith('audio/')&&!blob.type.startsWith('application/octet-stream')&&blob.type!==''))throw Error();const objectURL=URL.createObjectURL(blob);const a=document.createElement('a');a.href=objectURL;a.download=(title.replace(/[\\/:*?"<>|]/g,'-').slice(0,160)||'episodio')+'.mp3';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(objectURL),60000);downloadStatus.textContent='Ficheiro preparado. Consulte as transferências do navegador.'}
   catch(_){downloadStatus.textContent='O servidor de áudio não permitiu a transferência direta. Abra o áudio e utilize «Guardar áudio como…» ou a opção de descarga do navegador.';fallback.hidden=false}
@@ -217,3 +217,4 @@ audio.dataset.initialized='true';
 
 };
 if(!document.body.hasAttribute("data-live-episode"))window.initEpisodePlayer();
+

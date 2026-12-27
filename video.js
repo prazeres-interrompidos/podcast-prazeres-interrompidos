@@ -3,9 +3,35 @@
 (() => {
   // Apenas a série principal. A Anchor também chama vídeo aos episódios de capa fixa.
   const visualEditions = new Set([569, 570]);
-  function isVisualEdition(title) {
-    const match = /^epis[oó]dio\s+(\d+)\b/iu.exec(title.trim());
-    return Boolean(match && visualEditions.has(Number(match[1])));
+  // Identificadores confirmados no agendamento, sem publicar os títulos antecipadamente.
+  // A impressão digital associa automaticamente número, voz e livro só após chegada ao RSS.
+  // O índice oficial e uma ligação direta continuam a ter prioridade.
+  const scheduledVideos = new Map([
+    [571, ['92ec148305dc96e136b267a375404a67428cdd331ac4dba466f4de91d8995c11', '2FKQLBiqoHP0NRrhu1pOzL']],
+    [572, ['d0bd22091e83c5c40cffe0c2e225e36f432d9537426833db96f63988a47e545b', '3wC2jY2uax75wWRkiSueAH']],
+    [573, ['1327f49a2b917f91e199fb4e18f75fe591e2289f3cd10e0b1c07ef127763739b', '0MmhIzR0v71qeiGy2kIUJv']],
+    [574, ['aa79035d529b9c89053161021e4cd374be136d23532346ab88b1cb6def421d37', '17z8dwODEBpGIT2IvZUE2e']],
+    [575, ['48023374c221d2391e4779e31709d7dcdf310eab02d27120b89ade60c0051b75', '4GALgwZhCz76XrVWAWZm0p']],
+    [576, ['22d03d98eaa37a11bf271e2bd668df3033a5eab538a43b6d96e91a6184cc963a', '4OtvMc8Pk7CoFmKLvvAVJV']],
+    [577, ['57396ce4bb248a0f8cc7ea6fcc0c08e3e33cc2d419b263b8581f5fdf17be6c8a', '27JfO9cz18bBDjDsCyyCpZ']],
+  ]);
+  const normalized = value => String(value).normalize('NFD')
+    .replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLowerCase();
+  const seriesNumber = title => Number(/^epis[oó]dio\s+(\d+)\b/iu.exec(title.trim())?.[1]);
+  async function scheduledVideo(title) {
+    const match = /^epis[oó]dio\s+(\d+)\s*\(\s*voz\s+de\s+([^)]*)\)\s*[-–—]\s*([^,]+)(?:,.*)?$/iu.exec(title.trim());
+    if (!match) return;
+    const entry = scheduledVideos.get(Number(match[1]));
+    if (!entry || !globalThis.crypto?.subtle) return;
+    const key = [String(Number(match[1])), normalized(match[2]), normalized(match[3])].join('|');
+    const bytes = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));
+    const hash = [...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,'0')).join('');
+    if (hash === entry[0]) return entry[1];
+  }
+  function isVisualEdition(title, description, registered) {
+    // O crédito editorial do RSS é a fonte automática para novos episódios.
+    const plain = normalized(String(description||'').replace(/<[^>]*>/g,' '));
+    return visualEditions.has(seriesNumber(title)) || Boolean(registered) || /\bedicao visual criada com ia\b/.test(plain);
   }
 
   const videos = new Map(Object.entries(window.PI?.spotifyIds || {}));
@@ -381,7 +407,7 @@
     if (!valid(spotifyId)) refreshIndex();
   }
 
-  function addButton(parent, id, title, directLink) {
+  function addButton(parent, id, title, directLink, visual) {
     const button = document.createElement('button');
     button.className = 'episode-video';
     button.type = 'button';
@@ -394,7 +420,7 @@
     const group = document.createElement('div');
     group.className = 'video-action';
     group.append(button);
-    if (isVisualEdition(title)) {
+    if (visual) {
       const badge = document.createElement('span');
       badge.className = 'visual-edition';
       badge.textContent = 'Edição visual';
@@ -412,18 +438,26 @@
   }
 
   window.PI = window.PI || {};
-  window.PI.addEpisodeVideo = (parent, id, title, link) => {
+  window.PI.addEpisodeVideo = (parent, id, title, link, description) => {
     if (!/^episodio-[a-f0-9]{20}$/.test(id)) return;
     const directLink = link || window.PI.unresolved?.[id];
     const code = /^https:\/\/open\.spotify\.com\/(?:intl-[a-zA-Z-]+\/)?(?:embed\/)?episode\/([a-zA-Z0-9]{22})(?:\/video)?\/?(?:[?#].*)?$/.exec(directLink)?.[1];
     if (code) videos.set(id,code);
-    if (valid(videos.get(id))) return addButton(parent, id, title);
-    if (/^https:\/\/(?:podcasters|creators)\.spotify\.com\/pod\/(?:show|profile)\/octavio-nuno\/episodes\/[a-zA-Z0-9_-]+$/.test(directLink)) {
-      addButton(parent, id, title, directLink);
-      pending.set(parent, {id});
-    } else {
-      pending.set(parent, {id,ready:()=>addButton(parent, id, title)});
-    }
-    if (!timer && !refreshing) timer = setTimeout(refreshIndex, 1000);
+    const finish = registered => {
+      if (!valid(videos.get(id)) && valid(registered)) videos.set(id,registered);
+      const visual = isVisualEdition(title,description,registered);
+      if (valid(videos.get(id))) return addButton(parent,id,title,undefined,visual);
+      if (/^https:\/\/(?:podcasters|creators)\.spotify\.com\/pod\/(?:show|profile)\/octavio-nuno\/episodes\/[a-zA-Z0-9_-]+$/.test(directLink)) {
+        addButton(parent,id,title,directLink,visual);
+        pending.set(parent,{id});
+      } else {
+        pending.set(parent,{id,ready:()=>addButton(parent,id,title,undefined,visual)});
+      }
+      if (!timer && !refreshing) timer = setTimeout(refreshIndex,1000);
+    };
+    // Só os sete números conhecidos precisam de calcular a impressão digital.
+    // Os restantes continuam a ser reconhecidos automaticamente pelo link/índice e crédito RSS.
+    if (scheduledVideos.has(seriesNumber(title))) return scheduledVideo(title).then(finish,()=>finish());
+    return finish();
   };
 })();
