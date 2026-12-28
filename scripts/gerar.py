@@ -110,8 +110,6 @@ def main():
   links[ident]=(x.findtext("link") or "").strip()
   title=x.findtext('title') or 'Episódio'; im=x.find('i:image',NS)
   image=url(im.get('href','')) if im is not None else fallback
-  # Capa aprovada da Mensagem de Natal E17; o RSS pode conservar a imagem anterior.
-  if guid=='8d226732-fb8d-4e3e-83ac-bb3fc60f2fa2': image='https://prazeres-interrompidos.github.io/podcast-prazeres-interrompidos/imagens/les-etoiles-e17-v3.jpg'
   try: date=parsedate_to_datetime(x.findtext('pubDate')).astimezone(ZoneInfo('Europe/Lisbon'))
   except (ValueError,TypeError,AttributeError): date=None
   description=clean(x.findtext('content:encoded',namespaces=NS) or x.findtext('description') or x.findtext('i:summary',namespaces=NS) or '')
