@@ -21,7 +21,7 @@ test('Uses the Lisbon date across summer time and the autumn clock change', () =
   assert.equal(lisbonDay(new Date('2026-11-19T23:30:00Z')), '2026-11-19');
 });
 
-test('Keeps the daily best for every recorded chart position', () => {
+test('Keeps the daily best for positions in Top 10', () => {
   const data = payload([
     { ...observation, rank: 8 }, { ...observation, rank: 3 },
     { ...observation, category: '1301', rank: 10 },
@@ -30,7 +30,7 @@ test('Keeps the daily best for every recorded chart position', () => {
     { ...observation, country: 'mo', source: 'apple_rss', rank: 1 }
   ]);
   assert.deepEqual(selectRankings(data, now).map(r => [r.country, r.category, r.rank]),
-    [['pt', '1482', 3], ['pt', '1301', 10], ['pt', '26', 11], ['br', '1482', 2], ['mo', '1482', 1]]);
+    [['pt', '1482', 3], ['pt', '1301', 10], ['br', '1482', 2], ['mo', '1482', 1]]);
 });
 
 test('Retains valid results from a partial collection but rejects incomplete or diagnostic rounds', () => {
@@ -40,14 +40,14 @@ test('Retains valid results from a partial collection but rejects incomplete or 
   assert.deepEqual(selectRankings(data, now), []);
 });
 
-test('Books, Arts and General positions outside Top 10 are all shown', () => {
+test('Books, Arts and General positions outside Top 10 are excluded', () => {
   for (const rank of [11, 75, 166, 200, 250]) {
     const data = payload([
       { ...observation, category: '1482', rank: 11 },
       { ...observation, category: '1301', rank: 15 },
       { ...observation, category: '26', rank }
     ]);
-    assert.deepEqual(selectRankings(data, now).map(r => [r.category, r.rank]), [['1482', 11], ['1301', 15], ['26', rank]]);
+    assert.deepEqual(selectRankings(data, now).map(r => [r.category, r.rank]), []);
   }
   for (const change of [{ rank: null, status: 'not_found' }, { rank: '166' }, { rank: 0 }, { rank: 166, divergent: true }]) {
     assert.deepEqual(selectRankings(payload([{ ...observation, category: '26', ...change }]), now), []);
@@ -156,24 +156,25 @@ test('An open page keeps the dated result at midnight and during an outage, then
   await events.get('online')();
   assert.equal(title.textContent, 'As melhores posições do dia');
   assert.equal(date.textContent, '20/11/2026');
-  data.run.observations.push({ ...data.run.observations[0], country: 'br', rank: 175 });
+  data.run.observations.push({ ...data.run.observations[0], country: 'br', rank: 10 });
   await events.get('online')();
   assert.equal(list.children.length, 2);
   const brazil = list.children[1].children[1].children[1];
   assert.equal(brazil.children[0].src, 'https://prazeres-interrompidos-apple-rankings.oct-nuno.chatgpt.site/flags/br.png');
   assert.equal(brazil.children[1].textContent, 'Brasil');
-  assert.equal(list.children[1].children[0].textContent, '175.º');
+  assert.equal(list.children[1].children[0].textContent, '10.º');
   data.run.observations.pop();
   data.run.observations[0].rank = 11;
   await events.get('online')();
-  assert.equal(section.hidden, false);
-  assert.equal(list.children[0].children[0].textContent, '11.º');
+  assert.equal(section.hidden, true);
+  assert.equal(list.children.length, 0);
   data.run.observations[0].rank = 75;
   await events.get('online')();
-  assert.equal(section.hidden, false);
-  assert.equal(list.children[0].children[0].textContent, '75.º');
+  assert.equal(section.hidden, true);
+  assert.equal(list.children.length, 0);
   data.run.observations[0].status = 'not_found';
   await events.get('online')();
   assert.equal(section.hidden, true);
   assert.equal(list.children.length, 0);
 });
+
