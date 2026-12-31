@@ -1,7 +1,7 @@
 // The Observatory publishes only verified, closed calendar months.
 const REACH_URL = 'https://prazeres-interrompidos-apple-rankings.oct-nuno.chatgpt.site/api/reach/latest.json';
 const FLAGS_URL = 'https://prazeres-interrompidos-apple-rankings.oct-nuno.chatgpt.site/flags/';
-const monthClock = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Lisbon',year:'numeric',month:'2-digit'});
+const monthClock = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Lisbon',year:'numeric',month:'2-digit',day:'2-digit'});
 const labelFormat = new Intl.DateTimeFormat('pt-PT', {timeZone:'UTC',year:'numeric',month:'long'});
 
 export function selectReach(data, now = new Date()) {
@@ -10,8 +10,15 @@ export function selectReach(data, now = new Date()) {
       !data.countries.length || data.countries.length > 250 ||
       data.countries.some(code => typeof code !== 'string' || !/^[A-Z]{2}$/.test(code))) return null;
   const current = Object.fromEntries(monthClock.formatToParts(now).map(p=>[p.type,p.value]));
-  if (data.month < '2000-01' || data.month >= `${current.year}-${current.month}`) return null;
-  return {month:data.month,countries:[...new Set(data.countries)].sort()};
+  const today = `${current.year}-${current.month}-${current.day}`;
+  const currentMonth = today.slice(0,7);
+  const countries = [...new Set(data.countries)].sort();
+  // One explicitly approved inaugural close: both sources cover 1–30 Dec 2026, 60 unique regions.
+  const inaugural = data.month === '2026-12' && data.coverage_end === '2026-12-30' &&
+    countries.length === 60 && today >= '2026-12-31';
+  if (data.coverage_end !== undefined && !inaugural) return null;
+  if (data.month < '2000-01' || data.month > currentMonth || (data.month === currentMonth && !inaugural)) return null;
+  return inaugural ? {month:data.month,countries,coverage_end:data.coverage_end} : {month:data.month,countries};
 }
 
 export function monthLabel(month) {
