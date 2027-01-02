@@ -80,21 +80,36 @@ def page(title,body,prefix='',canonical='',image='',description=''):
   metadata=f'<link rel="canonical" href="{esc(canonical)}"><meta property="og:url" content="{esc(canonical)}">'
  return f'''<!doctype html>
 <html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} | Prazeres Interrompidos</title><meta name="description" content="{esc(description)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Prazeres Interrompidos"><meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(description)}"><meta property="og:image" content="{esc(image)}"><meta property="og:locale" content="pt_PT"><meta property="og:image:alt" content="{esc(title)}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{esc(title)}"><meta name="twitter:description" content="{esc(description)}"><meta name="twitter:image" content="{esc(image)}"><meta name="twitter:image:alt" content="{esc(title)}">{metadata}<meta name="theme-color" content="#153f3c"><link rel="stylesheet" href="{prefix}assets/style.css?v={hashlib.sha256((ROOT/"style.css").read_bytes()).hexdigest()[:12]}"><script defer src="{prefix}assets/live.js?v={hashlib.sha256((ROOT/"live.js").read_bytes()).hexdigest()[:12]}"></script><script defer src="{prefix}assets/video.js?v={hashlib.sha256((ROOT/"public/assets/video.js").read_bytes()).hexdigest()[:12]}"></script><script defer src="{prefix}assets/app.js?v={hashlib.sha256((ROOT/"app.js").read_bytes()).hexdigest()[:12]}"></script></head><body><a class="skip" href="#conteudo">Saltar para o conteúdo</a><header><a class="brand" href="{prefix}index.html"><span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 32 32" width="29" height="29" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16 8C12 5 7 5 3 6v20c4-1 9-1 13 2 4-3 9-3 13-2V6c-4-1-9-1-13 2Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M16 8v20M7 11c2-.3 4 0 6 1m-6 4c2-.3 4 0 6 1m6-5c2-1 4-1.3 6-1m-6 6c2-1 4-1.3 6-1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span>Prazeres Interrompidos<small>Projeto Internacional de Promoção da Leitura, dos Livros e dos Escritores</small></span></a><a class="site-link" href="https://www.prazeresinterrompidos.pt/" target="_blank" rel="noopener">O nosso site ↗</a></header><main id="conteudo">{body}</main><footer>Prazeres Interrompidos · Um encontro com os livros e com quem lhes dá voz.</footer><div id="notice" role="status" aria-live="polite"></div></body></html>'''
+def feed_score(raw):
+ channel=ET.fromstring(raw).find('channel')
+ if channel is None: raise RuntimeError('RSS sem canal')
+ dates=[]; ids=set()
+ for item in channel.findall('item'):
+  enclosure=item.find('enclosure')
+  if enclosure is None or not url(enclosure.get('url','')): continue
+  ids.add(item.findtext('guid') or enclosure.get('url',''))
+  try: dates.append(parsedate_to_datetime(item.findtext('pubDate')).timestamp())
+  except (ValueError,TypeError,AttributeError): pass
+ if not ids: raise RuntimeError('RSS sem episódios com áudio')
+ return (max(dates,default=0),len(ids))
+def fetch_feed():
+ # O URL com query pode devolver uma versão mais antiga do que o RSS canónico.
+ # Consultar ambos; escolher a data mais recente, depois a maior cobertura.
+ # Em empate, preservar a prioridade do URL oficial.
+ for attempt in range(3):
+  candidates=[]; error=None
+  for feed_url in (FEED, FEED+'?refresh='+str(time.time_ns())):
+   try:
+    request=urllib.request.Request(feed_url,headers={'User-Agent':'PrazeresInterrompidos/1.1','Cache-Control':'no-cache, no-store','Pragma':'no-cache'})
+    with urllib.request.urlopen(request,timeout=45) as response: raw=response.read()
+    candidates.append((feed_score(raw),raw))
+   except Exception as exc: error=exc
+  if candidates: return max(candidates,key=lambda candidate:candidate[0])[1]
+  if attempt==2: raise error
+  time.sleep(3*(attempt+1))
 def main():
  parser=argparse.ArgumentParser(); parser.add_argument('--feed-file'); parser.add_argument('--base-url',default=os.environ.get('SITE_URL','')); args=parser.parse_args()
- if args.feed_file: raw=Path(args.feed_file).read_bytes()
- else:
-  # Um endereço diferente por execução evita reutilizar uma versão antiga do RSS.
-  for attempt in range(3):
-   try:
-    feed_url=FEED+'?refresh='+str(time.time_ns())
-    request=urllib.request.Request(feed_url,headers={'User-Agent':'PrazeresInterrompidos/1.1','Cache-Control':'no-cache, no-store','Pragma':'no-cache'})
-    with urllib.request.urlopen(request,timeout=90) as response: raw=response.read()
-    if ET.fromstring(raw).find('channel') is None: raise RuntimeError('RSS sem canal')
-    break
-   except Exception:
-    if attempt==2: raise
-    time.sleep(3*(attempt+1))
+ raw=Path(args.feed_file).read_bytes() if args.feed_file else fetch_feed()
  channel=ET.fromstring(raw).find('channel')
  if channel is None: raise RuntimeError('RSS sem canal')
  fallback=channel.find('i:image',NS); fallback=url(fallback.get('href','')) if fallback is not None else ''

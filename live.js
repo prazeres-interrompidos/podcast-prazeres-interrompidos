@@ -2,8 +2,24 @@
 window.PI=window.PI||{};
 PI.sanitize=function(source){const doc=new DOMParser().parseFromString(source||'','text/html');const allowed=new Set(['P','BR','STRONG','EM','B','I','UL','OL','LI','A','BLOCKQUOTE','H2','H3']);for(const el of [...doc.body.querySelectorAll('*')]){if(['SCRIPT','STYLE','IFRAME','OBJECT','SVG','MATH','FORM','INPUT','IMG'].includes(el.tagName)){el.remove();continue}if(!allowed.has(el.tagName)){el.replaceWith(...el.childNodes);continue}const href=el.getAttribute('href');for(const attr of [...el.attributes])el.removeAttribute(attr.name);if(el.tagName==='A'&&/^https?:\/\//i.test(href||'')){el.href=href;el.target='_blank';el.rel='noopener noreferrer'}}return doc.body.innerHTML};
 PI.getFeed=async function(){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);try{
- // Não acrescentar cabeçalhos personalizados: assim o pedido CORS não precisa de preflight.
- const response=await fetch('https://anchor.fm/s/9fd320a8/podcast/rss?refresh='+Date.now(),{cache:'no-store',signal:controller.signal});if(!response.ok)throw Error('RSS indisponível');const xml=new DOMParser().parseFromString(await response.text(),'application/xml');if(xml.querySelector('parsererror'))throw Error('RSS inválido');
+ // O URL com query pode devolver uma versão mais antiga que o URL oficial.
+ // Comparar as duas respostas válidas sem acrescentar cabeçalhos CORS.
+ const canonical='https://anchor.fm/s/9fd320a8/podcast/rss';
+ const variants=await Promise.allSettled([canonical,canonical+'?refresh='+Date.now()].map(async url=>{
+  const response=await fetch(url,{cache:'no-store',signal:controller.signal});
+  if(!response.ok)throw Error('RSS indisponível');
+  const xml=new DOMParser().parseFromString(await response.text(),'application/xml');
+  if(xml.querySelector('parsererror'))throw Error('RSS inválido');
+  const channel=xml.querySelector('channel');if(!channel)throw Error('RSS sem canal');
+  const items=[...channel.getElementsByTagName('item')].filter(item=>/^https?:\/\//i.test(item.getElementsByTagName('enclosure')[0]?.getAttribute('url')||''));
+  if(!items.length)throw Error('RSS sem episódios');
+  const dates=items.map(item=>Date.parse([...item.children].find(e=>e.tagName==='pubDate')?.textContent||'')).filter(Number.isFinite);
+  const ids=new Set(items.map(item=>[...item.children].find(e=>e.tagName==='guid')?.textContent||item.getElementsByTagName('enclosure')[0].getAttribute('url')));
+  return {xml,latest:dates.reduce((a,b)=>Math.max(a,b),0),count:ids.size};
+ }));
+ const valid=variants.filter(v=>v.status==='fulfilled').map(v=>v.value).sort((a,b)=>b.latest-a.latest||b.count-a.count);
+ if(!valid.length)throw Error('RSS indisponível');
+ const xml=valid[0].xml;
  const channel=xml.querySelector('channel');if(!channel)throw Error('RSS sem canal');const ns='http://www.itunes.com/dtds/podcast-1.0.dtd',content='http://purl.org/rss/1.0/modules/content/';const logo=channel.getElementsByTagNameNS(ns,'image')[0]?.getAttribute('href')||'';
  const text=(item,name)=>[...item.children].find(e=>e.tagName===name)?.textContent||'';const safeURL=s=>/^https?:\/\//i.test(s||'')?s:'';const result=await Promise.all([...channel.getElementsByTagName('item')].map(async item=>{
  const audio=safeURL(item.getElementsByTagName('enclosure')[0]?.getAttribute('url'));if(!audio)return null;const guid=text(item,'guid')||audio;const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(guid));const id='episodio-'+[...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,20);const date=new Date(text(item,'pubDate'));const valid=Number.isFinite(date.getTime());let seconds=0;const dur=item.getElementsByTagNameNS(ns,'duration')[0]?.textContent||'';for(const part of dur.split(':'))seconds=seconds*60+Number(part);const duration=dur&&Number.isFinite(seconds)?(seconds>=3600?Math.floor(seconds/3600)+':'+String(Math.floor(seconds/60)%60).padStart(2,'0'):Math.floor(seconds/60))+':'+String(Math.floor(seconds)%60).padStart(2,'0'):'Duração não indicada';

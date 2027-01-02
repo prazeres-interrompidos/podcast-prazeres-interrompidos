@@ -31,7 +31,7 @@
   function isVisualEdition(title, description, registered) {
     // O crédito editorial do RSS é a fonte automática para novos episódios.
     const plain = normalized(String(description||'').replace(/<[^>]*>/g,' '));
-    return visualEditions.has(seriesNumber(title)) || Boolean(registered) || /\bedicao visual criada com ia\b/.test(plain);
+    return visualEditions.has(seriesNumber(title)) || Boolean(registered) || /\bedicao visual (?:criada|e sonoplastia criadas) com ia\b/.test(plain);
   }
 
   const videos = new Map(Object.entries(window.PI?.spotifyIds || {}));

@@ -122,7 +122,7 @@ if(grid&&Array.isArray(window.EPISODES)){
  grid.addEventListener('click',()=>{try{sessionStorage.setItem('pi-visible',String(shown));sessionStorage.setItem('pi-search',search.value);sessionStorage.setItem('pi-year',year.value);sessionStorage.setItem('pi-month',month.value);sessionStorage.setItem('pi-rubric',rubric.value);sessionStorage.setItem('pi-choice-person',choicePerson.value)}catch(_){}});
  let refreshing=false;
  const applyFeed=episodes=>{const signature=JSON.stringify(episodes);if(signature===JSON.stringify(all))return;const count=Math.max(20,shown);all.splice(0,all.length,...episodes);index=all.map(text);updateYears();updateRubrics();updateChoicePeople();updateFavCount();playlists.refresh();filter();while(shown<count&&shown<filtered.length)add();const counter=document.querySelector('.intro .count');if(counter)counter.textContent=all.length+' episódios para descobrir';};
- const refresh=async()=>{if(refreshing)return;refreshing=true;try{applyFeed(await PI.getFeed());}catch(_){}finally{refreshing=false;}};
+ const refresh=async()=>{if(refreshing)return;refreshing=true;try{const episodes=await PI.getFeed();if(!(Date.parse(episodes[0]?.dateISO)<Date.parse(all[0]?.dateISO)))applyFeed(episodes);}catch(_){}finally{refreshing=false;}};
  if(window.PI){const cache=PI.cached();if(cache.length&&Date.parse(cache[0]?.dateISO)>Date.parse(all[0]?.dateISO))applyFeed(cache);refresh();setInterval(()=>{if(!document.hidden&&navigator.onLine)refresh()},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});window.addEventListener('online',refresh);}
  (async()=>{
   let voices=[];

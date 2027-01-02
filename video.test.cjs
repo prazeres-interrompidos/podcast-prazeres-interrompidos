@@ -517,6 +517,9 @@ test('Não associa episódios com número coincidente mas voz ou livro diferente
     const t=fixture(home);
     t.insert(pageId,'Episódio 578',undefined,'<p>Edição visual <strong>criada com IA</strong>.</p>');
     assert.equal(t.parent.children[0].children[1].textContent,'Edição visual');
+    const sound=fixture(home);
+    sound.insert(pageId,'Episódio 578',undefined,'<p>Edição visual e sonoplastia criadas com IA</p>');
+    assert.equal(sound.parent.children[0].children[1].textContent,'Edição visual');
     const old=fixture(home);
     old.insert(pageId,'Episódio 578',undefined,'<p>Voz: Pessoa</p>');
     assert.equal(old.parent.children[0].children.length,1);
